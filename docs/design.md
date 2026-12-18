@@ -68,8 +68,9 @@ overwritten; `doctor` says when the default changes), or off. Recording times an
 actions is a separate switch.
 
 `/worklog:logging` shows and changes logging for three scopes: this session (the
-default; turning it off removes what the session recorded), this folder (the blacklist),
-or everywhere. Blacklisted folders get nothing at all.
+default; turning it off removes what the session recorded), this folder (added to the
+ignored folders),
+or everywhere. Ignored folders get nothing at all.
 
 ### Which card
 
@@ -153,8 +154,8 @@ has chosen.
 
 ## Safety and privacy
 
-- The data folder's commits are scanned by gitleaks and checked against the blacklist
-  before anything is pushed.
+- Before the data folder is pushed, its commits are scanned by gitleaks, and checked
+  for anything recorded from an ignored folder.
 - From the calendar, only titles, times and the user's response are read; a private
   event is "busy".
 - Setup adds "ask first" permission rules for writes to Slack, Jira and any system an

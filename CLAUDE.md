@@ -21,8 +21,8 @@ claude plugin validate --strict plugin
 uv lock --check
 ```
 
-`githooks/pre-push` runs `scripts/prepush.py` (gitleaks and the private-terms scan) on
-what's about to be pushed. Turn it on once per clone: `git config core.hooksPath githooks`.
+`githooks/pre-push` runs `scripts/prepush.py` (gitleaks, and a check for blocked terms
+from a list kept outside the repo) on what's about to be pushed. Turn it on once per clone: `git config core.hooksPath githooks`.
 Text that's public but never in git (a PR description, an issue, release notes) goes
 through `scripts/prepush.py text "<label>"` on stdin before it's posted.
 
@@ -35,7 +35,7 @@ through `scripts/prepush.py text "<label>"` on stdin before it's posted.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags
   such as `date -d` or `sed -i`.
 - Tests and evals use fake data only. Nothing in this repository may name a real
-  person, team, company system, card, channel or ID; the private-terms scan checks it.
+  person, team, company system, card, channel or ID; the blocked-terms check enforces it.
 - Version: `plugin/.claude-plugin/plugin.json`, `pyproject.toml` and the newest
   `CHANGELOG.md` entry agree (`tests/test_repo.py` checks it). Until 0.1.0, each PR
   bumps the patch version. Run `uv lock` after a bump.

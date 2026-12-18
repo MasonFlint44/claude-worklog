@@ -19,7 +19,7 @@ happens outside this repository, and none of its data comes here.
 - Each skill PR carries its `claude plugin eval` suite, run locally before the PR
   (`--max-cost-usd` and `--ablation none` while iterating). Evals aren't run in public CI.
 - Tests and evals use fake data from the sample data-folder generator (PR 5).
-- Before each push: gitleaks and the private-terms scan (`scripts/prepush.py`), also
+- Before each push: gitleaks and the blocked-terms check (`scripts/prepush.py`), also
   run on PR descriptions and release notes before they're posted.
 - Skills are written fresh, for the current models; scripts are ported where the logic
   is good.
@@ -99,7 +99,7 @@ happens outside this repository, and none of its data comes here.
 ## Phase 2: Recording
 
 12. **Message hook.** In shell with `jq`: time, session, folder, branch and kind (typed,
-    task, agent); skips blacklisted folders; does nothing without a data folder; errors
+    task, agent); skips ignored folders; does nothing without a data folder; errors
     to a file; the recording switch. A Stop hook records when Claude finished. Shell
     tests for every kind of prompt, a scheduled one included, and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
@@ -116,8 +116,8 @@ happens outside this repository, and none of its data comes here.
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
     untracked, tag totals, after-hours, focus planned and done, a `reconstructed` flag
     and a short note.
-17. **Data-folder commit check.** gitleaks, the blacklist, and the ledger checks before
-    every push; a blocked push is recorded for the wrap.
+17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
+    ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
     prove the stores hold real data before the skills are built on them. Fixes go into
     PRs 8–11.
@@ -126,7 +126,7 @@ happens outside this repository, and none of its data comes here.
 
 19. **`setup`.** The data folder (local, or a private remote; never public);
     `WORKLOG_HOME` and access to the folder; "ask first" permission rules for writes;
-    connectors and tools; the logging text, the blacklist, auto-update; the main
+    connectors and tools; the logging text, the ignored folders, auto-update; the main
     settings and standards, each shown with its default and asked about, with "accept
     all defaults". Safe to re-run, and picks up where it stopped. Add-ons add their own
     steps. `setup --remove` undoes what setup added to settings and leaves the data.

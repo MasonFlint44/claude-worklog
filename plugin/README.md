@@ -11,5 +11,6 @@ https://github.com/MasonFlint44/claude-worklog for the plan and progress.
 From version 0.1.0, worklog is listed in the `claude-toolbox` marketplace:
 
 ```
-/plugin install worklog --marketplace MasonFlint44/claude-toolbox
+/plugin marketplace add MasonFlint44/claude-toolbox
+/plugin install worklog@claude-toolbox
 ```

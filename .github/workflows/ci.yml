@@ -32,6 +32,18 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv run --locked pytest
+  secrets:
+    # gitleaks over the whole history. The pre-push hook does this locally; this catches
+    # whatever skipped it: --no-verify, a clone without the hook, an edit on GitHub.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   validate:
     # The plugin as Claude Code reads it. Pinned so a Claude Code release can't change
     # the result of an old commit; raise it on purpose.

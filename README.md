@@ -27,7 +27,8 @@ Teams can add their own rules, deploy steps and settings as an add-on plugin.
 From version 0.1.0:
 
 ```
-/plugin install worklog --marketplace MasonFlint44/claude-toolbox
+/plugin marketplace add MasonFlint44/claude-toolbox
+/plugin install worklog@claude-toolbox
 ```
 
 ## Requirements
