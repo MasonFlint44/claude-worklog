@@ -221,15 +221,32 @@ def test_terms_ignore_case_and_respect_word_boundaries(repo):
     assert "/acme ?corp/" in err
 
 
-def test_messages_git_thinks_the_remote_has_are_checked(repo):
-    # After pointing origin at a new, public repository, git's record of what origin holds
-    # is stale: these messages were never pushed there.
+def test_messages_already_on_the_remote_are_not_checked_again(repo):
+    # An old public message that matches a term added later can't be fixed, so it mustn't
+    # block every push from then on.
     commit(repo, "notes.md", "fine\n", "old message about zed")
     git(repo, "push", "-q", "origin", "main")
     commit(repo, "more.md", "fine\n")
-    code, err = push(repo)
+    assert push(repo) == (0, "")
+
+
+def test_a_new_remote_gets_every_message_checked(repo, env):
+    # After pointing origin at a new repository, git's copy of origin's branches is stale,
+    # but the remote itself reports the branch as missing.
+    commit(repo, "notes.md", "fine\n", "old message about zed")
+    git(repo, "push", "-q", "origin", "main")
+    git(env, "init", "-q", "--bare", str(env / "public.git"))
+    git(repo, "remote", "set-url", "origin", str(env / "public.git"))
+    code, err = push(repo, remote_sha=ZERO)
     assert code == 1
     assert "old message about zed" in err
+
+
+def test_a_force_push_over_unknown_history_checks_every_message(repo):
+    commit(repo, "notes.md", "fine\n", "message about zed")
+    code, err = push(repo, remote_sha="b" * 40)
+    assert code == 1
+    assert "message about zed" in err
 
 
 def test_deleting_a_branch_checks_nothing(repo):

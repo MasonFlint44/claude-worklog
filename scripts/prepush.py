@@ -7,11 +7,11 @@ that shouldn't appear in this repository) from a list kept outside it.
     scripts/prepush.py text [LABEL]        text on stdin: a PR description, release notes, an issue
 
 On a push it checks the files in each pushed commit (names, and the contents of text
-files), the message, author and committer of every commit the push reaches, the ref names,
-and the message of each tag pushed. Checking the files, not the diffs, covers renames and
-merge resolutions alike. A term added and removed within one push isn't seen, and nor is
-anything inside a binary file: look at an image before committing it. gitleaks checks every
-commit for secrets.
+files), the message, author and committer of every commit the remote doesn't have yet,
+the ref names, and the message of each tag pushed. Checking the files, not the diffs,
+covers renames and merge resolutions alike. A term added and removed within one push
+isn't seen, and nor is anything inside a binary file: look at an image before committing
+it. gitleaks checks every commit for secrets.
 
 Blocked terms: one Python regular expression per line, matched ignoring case, in
 $WORKLOG_BLOCKED_TERMS (default ~/.config/claude-worklog/blocked-terms.txt). Blank lines
@@ -140,14 +140,14 @@ def gitleaks(*args: str, stdin: str | None = None) -> bool:
 
 
 def check_push(stdin: str, terms) -> tuple[list[str], list[str]]:
-    found, commits = [], []
+    found, commits, published = [], [], []
     for line in stdin.split("\n"):
         if not line.strip():
             continue
         parts = line.split()
         if len(parts) != 4:
             raise CheckError(f"unexpected pre-push input: {line!r}")
-        local_ref, local_sha, remote_ref, _ = parts
+        local_ref, local_sha, remote_ref, remote_sha = parts
         if local_sha == ZERO:
             continue  # a deleted ref publishes nothing
         found += scan([("ref name", local_ref), ("remote ref name", remote_ref)], terms)
@@ -161,11 +161,20 @@ def check_push(stdin: str, terms) -> tuple[list[str], list[str]]:
         if obj not in commits:
             commits.append(obj)
             found += scan(files_at(obj), terms)
+        # What the remote holds, as it told git during this push (not git's local copy of
+        # its branches, which can be stale). Unknown here, as after a force-push over history
+        # this clone lacks, it excludes nothing.
+        if (
+            remote_sha != ZERO
+            and subprocess.run(
+                ["git", "cat-file", "-e", f"{remote_sha}^{{commit}}"], capture_output=True
+            ).returncode
+            == 0
+        ):
+            published.append(remote_sha)
     if not commits:
         return found, []
-    # Every message the push reaches, not only those new to the remote: git's local copy of
-    # what a remote holds can be stale, after pointing origin at a new repository, say.
-    found += scan(commit_lines(commits), terms)
+    found += scan(commit_lines([*commits, "--not", *published]), terms)
     clean = gitleaks("git", "--log-opts=--all", ".")
     return found, [] if clean else ["this repository"]
 
