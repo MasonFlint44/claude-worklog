@@ -2,7 +2,7 @@
 
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
-worklog addons                the add-ons seen on this machine, and their folders
+worklog addons                the add-ons on in this session, and their folders
 worklog hook session-start    the text Claude gets at session start and after compaction
 """
 
@@ -28,11 +28,9 @@ def session_text() -> str:
     folder = paths.data_folder()
     if folder is None:
         return ""
-    lines = [f"worklog {version()} is keeping a work log in {folder}."]
-    found = addons.found()
-    if found:
-        lines.append("Add-ons: " + ", ".join(sorted(found)) + ".")
-    text = "\n".join(lines)
+    # Add-ons aren't named here: their hooks run alongside this one, so this session's
+    # records may not exist yet. Waiting for the add-ons settings list comes with settings.
+    text = f"worklog {version()} is keeping a work log in {folder}."
     if len(text) > SESSION_TEXT_BUDGET:
         raise ValueError(f"session-start text is {len(text)} characters, over its budget")
     return text
@@ -53,6 +51,7 @@ def main(argv: list[str]) -> int:
             print(f"{name}\t{root}")
     elif command == ["hook", "session-start"]:
         sys.stdin.read()  # the event, unused so far
+        addons.prune()
         text = session_text()
         if text:
             print(text)

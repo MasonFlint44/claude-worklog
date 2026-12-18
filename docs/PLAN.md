@@ -56,13 +56,13 @@ happens outside this repository, and none of its data comes here.
 4. **Config and tables.** TOML in layers (defaults → add-ons → user); settings with
    type, default and description, and "why" and "since" on user changes; tables with
    stable row ids (add, change, turn off); categories, tags and standards (core ships a
-   few: a date in every "when" answer, on; a silent-card limit in working days, off;
-   a WIP limit, off); the card workflow (statuses, the comment on entering each,
-   optional gates, forward-only moves, which statuses count toward WIP), simple by
-   default (To Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops,
-   Investigation, Tracking); add-ons listed in settings, found through the folders
-   they record (PR 2); everything compiled into one JSON cache that hooks read;
-   `worklog settings get/list`.
+   few: a date in every "when" answer, on; a silent-card limit in working days, off; a
+   WIP limit, off); the card workflow (statuses, the comment on entering each, optional
+   gates, forward-only moves, which statuses count toward WIP), simple by default (To
+   Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
+   Tracking); add-ons listed in settings, found through the folders they record for each
+   session (PR 2), session start waiting briefly for those listed; everything compiled
+   into one JSON cache that hooks read; `worklog settings get/list`.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
    running record (day plans with their block format, wraps, preps, briefs, drafts);

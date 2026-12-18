@@ -6,7 +6,7 @@
   later and says so plainly when there's none.
 - A session-start hook: one line naming the data folder, at start and after compaction,
   and nothing at all until a data folder exists.
-- Add-ons record their folder on this machine for worklog to find.
+- Add-ons record their folder for each session they're on in, for worklog to find.
 - The first eval case.
 
 ## 0.0.1 — 2026-12-17
