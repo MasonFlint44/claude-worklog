@@ -9,3 +9,5 @@ htmlcov/
 .DS_Store
 # Claude Code's agent worktrees
 .claude/worktrees/
+# claude plugin eval results
+plugin/evals/results/

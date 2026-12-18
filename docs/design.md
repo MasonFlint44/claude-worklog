@@ -132,8 +132,12 @@ defaults" option.
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
 plugin, depending on worklog. Add-ons are listed by name in the data folder's settings;
 each records its current folder at session start, since a plugin's folder changes with
-every update. An add-on only adds to worklog: removing it stops its rules, keeps its
-data, and `doctor` reports it if it's still listed.
+every update. The record is a one-line file written by the add-on's own hook to this
+machine's state folder (`$XDG_STATE_HOME/worklog/addons/`, else
+`~/.local/state/worklog/addons/`), not the data folder: paths differ between machines,
+and one plugin's `bin/` isn't on the PATH of another plugin's hooks, so the add-on can't
+call worklog to do it. An add-on only adds to worklog: removing it stops its rules,
+keeps its data, and `doctor` reports it if it's still listed.
 
 ## Skills
 

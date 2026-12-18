@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"${XDG_STATE_HOME:-$HOME/.local/state}/worklog/addons\"; mkdir -p \"$d\" && printf '%s\\n' \"$CLAUDE_PLUGIN_ROOT\" > \"$d/example-addon\""
+          }
+        ]
+      }
+    ]
+  }
+}

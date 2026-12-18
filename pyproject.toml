@@ -1,6 +1,6 @@
 [project]
 name = "worklog"
-version = "0.0.1"
+version = "0.0.2"
 description = "A Claude Code plugin: a work log that keeps itself."
 readme = "README.md"
 license = "MIT"
@@ -18,12 +18,16 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["plugin/lib"]  # where bin/worklog finds the worklog package
 addopts = "-rs"  # name each skipped test and why
 
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-src = ["plugin", "tests", "scripts"]
+src = ["plugin/lib", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PTH"]
+
+[tool.pyright]
+extraPaths = ["plugin/lib"]

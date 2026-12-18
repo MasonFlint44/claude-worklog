@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: session-start
+context:
+  # Makes the default data folder in the run's temporary home: no WORKLOG_HOME reaches
+  # an eval run, so this proves the default is found.
+  scaffold_script: scaffold.sh
