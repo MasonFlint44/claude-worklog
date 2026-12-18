@@ -13,15 +13,13 @@ from worklog import addons, cli, paths
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"
 WORKLOG = PLUGIN / "bin" / "worklog"
-ADDON = ROOT / "tests" / "fixtures" / "example-addon"
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """An empty home, with no WORKLOG_HOME and no XDG_STATE_HOME."""
+    """An empty home, with no WORKLOG_HOME."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("WORKLOG_HOME", raising=False)
-    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     monkeypatch.setattr(paths, "DEFAULT", tmp_path / ".local" / "share" / "worklog")
     return tmp_path
 
@@ -65,94 +63,73 @@ def test_text_names_the_data_folder_and_version(home):
     assert len(text) < cli.SESSION_TEXT_BUDGET
 
 
-def test_text_does_not_name_add_ons_yet(home):
-    """Add-ons' hooks run alongside worklog's, so their records may not exist yet."""
-    paths.DEFAULT.mkdir(parents=True)
-    record_addon(home, ADDON, session="s1")
-    assert "example-addon" not in cli.session_text()
+# ---- add-ons, from claude plugin list ----
 
-
-# ---- add-ons ----
-
-
-def addon_hook_command() -> str:
-    hooks = json.loads((ADDON / "hooks" / "hooks.json").read_text())
-    return hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-
-
-def record_addon(home, root, session="s1", state_home=None):
-    """Run the add-on's own hook command, as Claude Code would."""
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "CLAUDE_PLUGIN_ROOT": str(root)}
-    if session:
-        env["CLAUDE_CODE_SESSION_ID"] = session
-    if state_home:
-        env["XDG_STATE_HOME"] = str(state_home)
-    subprocess.run(["sh", "-c", addon_hook_command()], env=env, check=False)
+PLUGINS = [
+    {"id": "team-rules@team-market", "enabled": True, "installPath": "/cache/team-rules/1.2.0"},
+    {"id": "turned-off@team-market", "enabled": False, "installPath": "/cache/turned-off/0.1.0"},
+    {"id": "worklog@toolbox", "enabled": True, "installPath": "/cache/worklog/0.0.2"},
+]
 
 
 @pytest.fixture
-def session(monkeypatch):
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
-    return "s1"
+def fake_claude(tmp_path, monkeypatch):
+    """A claude command that prints a plugin list, and records where it was run."""
+    bin_dir = tmp_path / "claude-bin"
+    bin_dir.mkdir()
+    listing = tmp_path / "plugins.json"
+    listing.write_text(json.dumps(PLUGINS))
+    script = bin_dir / "claude"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'pwd > "{tmp_path}/claude-ran-in"\n'
+        '[ "$*" = "plugin list --json" ] || exit 9\n'
+        f'cat "{listing}"\n'
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return tmp_path
 
 
-def test_an_add_on_records_itself_for_its_session(home, session):
-    record_addon(home, ADDON, session=session)
-    assert addons.found() == {"example-addon": ADDON}
+def test_enabled_add_ons_are_found_with_their_folders(fake_claude):
+    found = addons.found(["team-rules", "turned-off", "not-installed"])
+    assert found == {"team-rules": Path("/cache/team-rules/1.2.0")}
 
 
-def test_another_sessions_add_ons_are_not_this_ones(home, session):
-    """Each session has its own record, so sessions open at once don't overwrite each
-    other, and an add-on turned off for a new session isn't found there."""
-    record_addon(home, ADDON, session="s0")
-    assert addons.found() == {}
-    record_addon(home, ADDON, session=session)
-    record_addon(home, ADDON, session="s2")
-    assert addons.found() == {"example-addon": ADDON}
+def test_claude_is_asked_in_the_project_folder(fake_claude, tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    addons.found(["team-rules"], cwd=project)
+    assert (tmp_path / "claude-ran-in").read_text().strip() == str(project)
 
 
-def test_without_a_session_id_the_hook_records_nothing(home):
-    record_addon(home, ADDON, session=None)
-    assert not (home / ".local" / "state" / "worklog").exists()
+def test_claude_is_not_asked_when_no_add_ons_are_listed(fake_claude, tmp_path):
+    assert addons.found([]) == {}
+    assert not (tmp_path / "claude-ran-in").exists()
 
 
-def test_outside_claude_code_the_latest_session_counts(home, monkeypatch):
-    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-    other = home / "other-addon"
-    (other / ".claude-plugin").mkdir(parents=True)
-    (other / ".claude-plugin" / "plugin.json").write_text("{}")
-    record_addon(home, other, session="old")
-    old = addons.sessions_folder() / "old"
-    for f in [old, *old.rglob("*")]:
-        os.utime(f, (1, 1))
-    record_addon(home, ADDON, session="new")
-    assert addons.found() == {"example-addon": ADDON}
+def test_a_failing_claude_is_an_error_not_an_empty_list(fake_claude, tmp_path):
+    (tmp_path / "plugins.json").write_text("not json")
+    with pytest.raises(addons.AddonError, match="no JSON"):
+        addons.found(["team-rules"])
 
 
-def test_an_add_on_follows_xdg_state_home(home, session, monkeypatch):
-    monkeypatch.setenv("XDG_STATE_HOME", str(home / "state"))
-    record_addon(home, ADDON, session=session, state_home=home / "state")
-    assert addons.found() == {"example-addon": ADDON}
+def test_no_claude_command_is_an_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(addons.AddonError, match="isn't on PATH"):
+        addons.found(["team-rules"])
 
 
-def test_an_add_on_whose_folder_is_gone_is_skipped(home, session):
-    record_addon(home, home / "removed-by-an-update", session=session)
-    assert addons.found() == {}
+def test_the_addons_command(fake_claude, env):
+    result = run("addons", "team-rules", "turned-off", env={**env, "PATH": os.environ["PATH"]})
+    assert (result.returncode, result.stdout) == (0, "team-rules\t/cache/team-rules/1.2.0\n")
 
 
-def test_old_session_folders_are_pruned(home):
-    record_addon(home, ADDON, session="old")
-    record_addon(home, ADDON, session="recent")
-    old = addons.sessions_folder() / "old"
-    for f in [old, *old.rglob("*")]:
-        os.utime(f, (1, 1))
-    addons.prune()
-    assert sorted(p.name for p in addons.sessions_folder().iterdir()) == ["recent"]
-
-
-def test_a_bad_session_id_is_ignored(home, monkeypatch):
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "../../etc")
-    assert addons.current_session() is None
+def test_the_addons_command_says_when_it_could_not_check(fake_claude, env):
+    (fake_claude / "plugins.json").write_text("not json")
+    result = run("addons", "team-rules", env={**env, "PATH": os.environ["PATH"]})
+    assert result.returncode == 2
+    assert "couldn't check add-ons" in result.stderr
 
 
 # ---- the command, through bin/worklog ----

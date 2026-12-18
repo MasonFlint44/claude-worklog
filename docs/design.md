@@ -131,15 +131,14 @@ defaults" option.
 
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
 plugin, depending on worklog. Add-ons are listed by name in the data folder's settings.
-Each one's own SessionStart hook records its current folder for that session, in this
-machine's state folder (`~/.local/state/worklog/sessions/<session id>/addons/<name>`, or
-under `$XDG_STATE_HOME`): a plugin's folder changes with every update, Claude Code keeps
-old folders for a while, and one plugin's `bin/` isn't on the PATH of another plugin's
-hooks, so the add-on can't call worklog. An add-on counts as on only in a session it
-recorded itself in; one folder per session, since several can be open at once. Hooks run
-at once, so worklog's session-start hook waits briefly for the add-ons settings list. An
-add-on only adds to worklog: removing it stops its rules from the next session, keeps
-its data, and `doctor` reports it if it's still listed.
+Worklog finds them through `claude plugin list --json`, which gives each plugin's
+current folder and whether it's on for the folder Claude Code runs in, project settings
+included; it's asked only when settings list add-ons. A plugin's folder changes with
+every update and old folders stay on disk for a while, so worklog never keeps a folder
+of its own. Plugins loaded with `--plugin-dir` aren't in that list; how an add-on is
+tried out during development is settled with the add-on skeleton. An add-on only adds to
+worklog: removing or turning it off stops its rules from the next session, keeps its
+data, and `doctor` reports it if it's still listed.
 
 ## Skills
 

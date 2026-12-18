@@ -1,6 +1,0 @@
-{
-  "name": "example-addon",
-  "version": "0.0.1",
-  "description": "A worklog add-on that does nothing but record where it is, for tests.",
-  "author": { "name": "worklog tests" }
-}

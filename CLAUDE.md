@@ -35,9 +35,6 @@ sees; while iterating, one run each:
 claude plugin eval plugin --scaffold --ablation none --runs 1 --no-publish --max-cost-usd 1
 ```
 
-`tests/fixtures/example-addon/` is a minimal add-on, for tests and for trying add-ons by
-hand: `claude --plugin-dir plugin --plugin-dir tests/fixtures/example-addon`.
-
 `githooks/pre-push` runs `scripts/prepush.py` (gitleaks, and a check for blocked terms
 from a list kept outside the repo) on what's about to be pushed. Turn it on once per
 clone: `git config core.hooksPath githooks`.

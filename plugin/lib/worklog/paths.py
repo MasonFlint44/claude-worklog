@@ -1,4 +1,4 @@
-"""Where things are: the plugin, the data folder, and this machine's state."""
+"""Where things are: the plugin and the data folder."""
 
 from __future__ import annotations
 
@@ -15,10 +15,3 @@ def data_folder() -> Path | None:
     if setting:
         return Path(setting).expanduser()
     return DEFAULT if DEFAULT.is_dir() else None
-
-
-def state_folder() -> Path:
-    """This machine's state, kept out of the data folder: plugin folders change with every
-    update and differ between machines."""
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "worklog"
