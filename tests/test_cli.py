@@ -417,9 +417,10 @@ def test_versioned_pythons_are_tried_before_python3(env, tmp_path):
 # ---- the hook file ----
 
 
-def test_the_hook_runs_at_start_and_after_compaction():
+def test_the_hook_runs_on_every_kind_of_session_start():
+    """No matcher: startup, resume, clear, compact, fork, and any kind added later."""
     hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())
     (entry,) = hooks["hooks"]["SessionStart"]
-    assert set(entry["matcher"].split("|")) >= {"startup", "resume", "clear", "compact"}
+    assert "matcher" not in entry
     (hook,) = entry["hooks"]
     assert hook["command"].startswith('"${CLAUDE_PLUGIN_ROOT}/bin/worklog" ')
