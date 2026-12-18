@@ -1,0 +1,11 @@
+{
+  "name": "worklog",
+  "displayName": "worklog",
+  "version": "0.0.1",
+  "description": "A work log that keeps itself: records your Claude Code sessions, plans and wraps your day, and tracks cards, dates, follow-ups and time in a private data folder. Under construction.",
+  "author": { "name": "Mason Flint" },
+  "license": "MIT",
+  "homepage": "https://github.com/MasonFlint44/claude-worklog",
+  "repository": "https://github.com/MasonFlint44/claude-worklog",
+  "keywords": ["worklog", "time-tracking", "planning", "standup", "jira"]
+}
