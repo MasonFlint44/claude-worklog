@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: ground-rules
+context:
+  # Copies the real ground rules into the workspace, so the case can't drift from them.
+  scaffold_script: scaffold.sh

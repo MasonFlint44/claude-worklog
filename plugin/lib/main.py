@@ -2,9 +2,15 @@
 
 import sys
 
+sys.stdout.reconfigure(encoding="utf-8")  # whatever the locale: guides aren't ASCII
+
 try:
     from worklog.cli import main
-except Exception:
+except Exception as error:
+    if sys.argv[1:2] == ["guide"]:  # a failure here would stop the skill that's loading
+        print(f"worklog: couldn't load the ground rules: {type(error).__name__}: {error}")
+        print("Tell the user, and stop here until it's fixed.")
+        sys.exit(0)
     # Even a broken install mustn't fail a hook loudly in every session. cli.py's own
     # guard can't help when cli.py can't be loaded, so this logs the same way it does.
     if sys.argv[1:2] != ["hook"]:
