@@ -6,6 +6,13 @@ separate folder; this repository holds only the process.
 
 - `plugin/` is the plugin and the only folder users receive. Everything else (tests,
   docs, tooling) stays here.
+  - `plugin/bin/worklog` is the command: a POSIX shell launcher that finds a Python
+    3.11+ and runs `plugin/lib/main.py`; the code is the `worklog` package in
+    `plugin/lib/`.
+  - `plugin/hooks/hooks.json` holds the hooks, which call
+    `"${CLAUDE_PLUGIN_ROOT}/bin/worklog" hook <name>`.
+  - `plugin/evals/` holds the `claude plugin eval` cases; `claude plugin eval` only reads
+    them from inside the plugin.
 - `docs/PLAN.md` is the build plan, one pull request at a time; `docs/design.md` holds
   the settled decisions. Both are canon: a settled decision isn't reopened without the
   author. A change to either goes in its own commit with the reason.
@@ -19,6 +26,13 @@ uv run ruff check
 uv run pytest
 claude plugin validate --strict plugin
 uv lock --check
+```
+
+Evals cost money and aren't run in CI. Run the suite before a PR that changes what Claude
+sees; while iterating, one run each:
+
+```
+claude plugin eval plugin --scaffold --ablation none --runs 1 --no-publish --max-cost-usd 1
 ```
 
 `githooks/pre-push` runs `scripts/prepush.py` (gitleaks, and a check for blocked terms
@@ -36,6 +50,12 @@ committed: a screenshot can show what no text scan can see.
 
 - Runtime is Python 3.11+ standard library only (`tomllib` for config). Dev tools stay
   in the uv dev group.
+- A hook never fails loudly: it runs in every session, and Claude Code shows a failure
+  only in verbose mode. Any `worklog hook …` call exits 0 and logs its error to
+  `$CLAUDE_PLUGIN_DATA/hook-errors.log` for `doctor`, at every layer: `bin/worklog`
+  (no usable Python), `lib/main.py` (code that can't load), and `run_hook` in `cli.py`.
+- Output from another tool (`claude`, `git`, a connector) is checked for shape, and a
+  failure is reported as "couldn't check", never read as an empty answer.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags
   such as `date -d` or `sed -i`.
 - Tests and evals use fake data only. Nothing in this repository may name a real

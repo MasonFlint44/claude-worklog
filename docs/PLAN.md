@@ -60,9 +60,9 @@ happens outside this repository, and none of its data comes here.
    WIP limit, off); the card workflow (statuses, the comment on entering each, optional
    gates, forward-only moves, which statuses count toward WIP), simple by default (To
    Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
-   Tracking); add-on discovery (each add-on records its current folder at session
-   start); everything compiled into one JSON cache that hooks read; `worklog settings
-   get/list`.
+   Tracking); add-ons listed in settings, found through `claude plugin list` (PR 2) at
+   session start; everything compiled into one JSON cache that hooks read; `worklog
+   settings get/list`.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
    running record (day plans with their block format, wraps, preps, briefs, drafts);

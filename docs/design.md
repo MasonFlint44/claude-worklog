@@ -25,7 +25,9 @@ Principles:
 ## The data folder
 
 - Found by `WORKLOG_HOME` (setup always sets it in Claude Code's settings), else the
-  default `~/.local/share/worklog`. With neither, worklog does nothing.
+  default `~/.local/share/worklog`. A `WORKLOG_HOME` that isn't a full path to an existing
+  folder counts as no data folder, not as the default. With no data folder, worklog does
+  nothing.
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
   Every change is committed and pushed in the background, retried when offline.
 - One machine writes. More than one is on the roadmap.
@@ -130,10 +132,16 @@ defaults" option.
 ## Add-ons
 
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
-plugin, depending on worklog. Add-ons are listed by name in the data folder's settings;
-each records its current folder at session start, since a plugin's folder changes with
-every update. An add-on only adds to worklog: removing it stops its rules, keeps its
-data, and `doctor` reports it if it's still listed.
+plugin, depending on worklog. Add-ons are listed by name in the data folder's settings.
+Worklog finds them through `claude plugin list --json`, which gives each plugin's
+current folder and whether it's on for the folder Claude Code runs in, project settings
+included; it's asked only when settings list add-ons, from `$CLAUDE_PROJECT_DIR`, since
+it applies a project's settings only from the project's top folder. A plugin's folder
+changes with every update and old folders stay on disk for a while, so worklog never
+keeps a folder of its own. Plugins loaded with `--plugin-dir` aren't in that list; how
+an add-on is tried out during development is settled with the add-on skeleton. An add-on
+only adds to worklog: removing or turning it off stops its rules from the next session,
+keeps its data, and `doctor` reports it if it's still listed.
 
 ## Skills
 
