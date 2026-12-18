@@ -19,7 +19,8 @@ happens outside this repository, and none of its data comes here.
 - Each skill PR carries its `claude plugin eval` suite, run locally before the PR
   (`--max-cost-usd` and `--ablation none` while iterating). Evals aren't run in public CI.
 - Tests and evals use fake data from the sample data-folder generator (PR 5).
-- Before each push: gitleaks and the private-terms scan (`scripts/prepush.sh`).
+- Before each push: gitleaks and the private-terms scan (`scripts/prepush.py`), also
+  run on PR descriptions and release notes before they're posted.
 - Skills are written fresh, for the current models; scripts are ported where the logic
   is good.
 - Shell is portable: no GNU-only `date -d` or `sed -i`.
@@ -31,7 +32,7 @@ happens outside this repository, and none of its data comes here.
 1. **Repo skeleton.** The `plugin/` folder and its manifest, license, README, contributor
    `CLAUDE.md`, pyproject (Python 3.11+), CI (lint, tests on Ubuntu and macOS,
    `claude plugin validate --strict`), CHANGELOG, `docs/design.md`, `docs/roadmap.md`,
-   this plan, and the pre-push checks.
+   this plan, the pre-push checks, and the icon.
 2. **Walking skeleton.** One small hook, `bin/worklog` and session-start text, with one
    eval case, to prove the platform before building on it:
    - `bin/` is on the PATH of Claude's Bash tool; hooks call

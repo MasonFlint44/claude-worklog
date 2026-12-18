@@ -21,8 +21,12 @@ claude plugin validate --strict plugin
 uv lock --check
 ```
 
-`githooks/pre-push` runs `scripts/prepush.sh` (gitleaks and the private-terms scan) on
+`githooks/pre-push` runs `scripts/prepush.py` (gitleaks and the private-terms scan) on
 what's about to be pushed. Turn it on once per clone: `git config core.hooksPath githooks`.
+Text that's public but never in git (a PR description, an issue, release notes) goes
+through `scripts/prepush.py text "<label>"` on stdin before it's posted.
+
+`uv run --with pillow scripts/make_icon.py` redraws `plugin/.claude-plugin/icon.png`.
 
 ## Rules
 

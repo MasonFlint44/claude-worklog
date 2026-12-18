@@ -22,6 +22,14 @@ A Claude Code plugin that keeps your work log for you.
 
 Teams can add their own rules, deploy steps and settings as an add-on plugin.
 
+## Install
+
+From version 0.1.0:
+
+```
+/plugin install worklog --marketplace MasonFlint44/claude-toolbox
+```
+
 ## Requirements
 
 macOS, Linux or WSL; Python 3.11+, `git`, `jq` and `gitleaks`; the Jira, Slack and
