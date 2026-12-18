@@ -22,9 +22,13 @@ uv lock --check
 ```
 
 `githooks/pre-push` runs `scripts/prepush.py` (gitleaks, and a check for blocked terms
-from a list kept outside the repo) on what's about to be pushed. Turn it on once per clone: `git config core.hooksPath githooks`.
+from a list kept outside the repo) on what's about to be pushed. Turn it on once per
+clone: `git config core.hooksPath githooks`.
 Text that's public but never in git (a PR description, an issue, release notes) goes
 through `scripts/prepush.py text "<label>"` on stdin before it's posted.
+
+The check reads text files only. An image or other binary file is looked at before it's
+committed: a screenshot can show what no text scan can see.
 
 `uv run --with pillow scripts/make_icon.py` redraws `plugin/.claude-plugin/icon.png`.
 

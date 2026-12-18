@@ -128,11 +128,31 @@ def test_in_a_renamed_file_name(repo):
     assert "file name zed.md" in err
 
 
-def test_in_a_binary_file(repo):
+def test_binary_contents_are_not_checked_but_names_are(repo):
     commit(repo, "blob.bin", b"\x00\x01 acme corp \xff\x00")
+    assert push(repo) == (0, "")
+    commit(repo, "zed.bin", b"\x00\x01")
     code, err = push(repo)
     assert code == 1
-    assert "blob.bin" in err
+    assert "file name zed.bin" in err
+
+
+def test_a_newline_in_a_file_name_cannot_hide_a_file(repo):
+    commit(repo, "x\nHEAD:README.md", "fine\n")
+    commit(repo, "z.txt", "about Acme Corp\n")
+    code, err = push(repo)
+    assert code == 1
+    assert "z.txt" in err
+
+
+def test_a_submodule_is_pushed_without_error(repo, env):
+    sub = env / "sub"
+    git(env, "init", "-q", str(sub))
+    commit(sub, "a.md", "sub\n")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "subm")
+    git(repo, "commit", "-q", "-m", "add submodule")
+    code, err = push(repo)
+    assert (code, err) == (0, "")
 
 
 def test_in_a_merge_resolution(repo):
@@ -183,6 +203,15 @@ def test_in_a_tag_message(repo):
     assert "release for Acme Corp" in err
 
 
+def test_in_a_tag_wrapped_in_another_tag(repo):
+    git(repo, "tag", "-a", "inner", "-m", "inner about Acme Corp")
+    git(repo, "tag", "-a", "outer", "-m", "clean", "inner")
+    tag = git(repo, "rev-parse", "outer")
+    code, err = run(repo, "hook", "origin", stdin=f"refs/tags/outer {tag} refs/tags/outer {ZERO}\n")
+    assert code == 1
+    assert "inner about Acme Corp" in err
+
+
 def test_terms_ignore_case_and_respect_word_boundaries(repo):
     commit(repo, "notes.md", "zedekiah wrote this\n")
     assert push(repo) == (0, "")
@@ -192,11 +221,15 @@ def test_terms_ignore_case_and_respect_word_boundaries(repo):
     assert "/acme ?corp/" in err
 
 
-def test_messages_already_on_the_remote_are_not_this_pushs_problem(repo):
+def test_messages_git_thinks_the_remote_has_are_checked(repo):
+    # After pointing origin at a new, public repository, git's record of what origin holds
+    # is stale: these messages were never pushed there.
     commit(repo, "notes.md", "fine\n", "old message about zed")
     git(repo, "push", "-q", "origin", "main")
     commit(repo, "more.md", "fine\n")
-    assert push(repo) == (0, "")
+    code, err = push(repo)
+    assert code == 1
+    assert "old message about zed" in err
 
 
 def test_deleting_a_branch_checks_nothing(repo):
@@ -212,6 +245,14 @@ def test_all_checks_files_messages_and_refs(repo):
     assert "docs.md" in err
     assert ":3: zed was here" in err
     assert "ref refs/heads/acmecorp-old" in err
+
+
+def test_all_works_from_a_subfolder(repo):
+    (repo / "sub").mkdir()
+    commit(repo, "sub/a.md", "zed\n")
+    code, err = run(repo / "sub", "all")
+    assert code == 1
+    assert "sub/a.md" in err
 
 
 def test_text_checks_stdin_with_a_label(repo):

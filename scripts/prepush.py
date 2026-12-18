@@ -6,11 +6,12 @@ that shouldn't appear in this repository) from a list kept outside it.
     scripts/prepush.py all                 the files at HEAD and the whole history's commits
     scripts/prepush.py text [LABEL]        text on stdin: a PR description, release notes, an issue
 
-On a push it checks the files in each pushed commit (names and contents), the message,
-author and committer of each commit not yet on that remote, the ref names, and the message
-of a pushed tag. Checking the files, not the diffs, covers renames, binary files and merge
-resolutions alike. A term added and removed within one push isn't seen; `all` checks every
-commit's message, and gitleaks checks every commit for secrets.
+On a push it checks the files in each pushed commit (names, and the contents of text
+files), the message, author and committer of every commit the push reaches, the ref names,
+and the message of each tag pushed. Checking the files, not the diffs, covers renames and
+merge resolutions alike. A term added and removed within one push isn't seen, and nor is
+anything inside a binary file: look at an image before committing it. gitleaks checks every
+commit for secrets.
 
 Blocked terms: one Python regular expression per line, matched ignoring case, in
 $WORKLOG_BLOCKED_TERMS (default ~/.config/claude-worklog/blocked-terms.txt). Blank lines
@@ -32,7 +33,6 @@ from pathlib import Path
 ZERO = "0" * 40
 DEFAULT_TERMS = Path.home() / ".config" / "claude-worklog" / "blocked-terms.txt"
 LOG = "--format=author %an <%ae>%ncommitter %cn <%ce>%n%B"
-BINARY_TEXT = re.compile(rb"[\x20-\x7e]{6,}")  # runs a person could have written
 
 
 class CheckError(Exception):
@@ -73,27 +73,33 @@ def numbered(label: str, text: str):
 
 
 def files_at(commit: str):
-    """Every file's name and contents at a commit, binary files included."""
-    names = [n for n in git("ls-tree", "-r", "-z", "--name-only", commit).split("\0") if n]
-    batch = "".join(f"{commit}:{name}\n" for name in names).encode()
+    """Every file's name, and each text file's contents, at a commit. Files are looked up by
+    object id, so no file name, however odd, can shift what is read."""
+    entries = []
+    for entry in git("ls-tree", "-r", "-z", "--full-tree", commit).split("\0"):
+        if entry:
+            info, name = entry.split("\t", 1)
+            _, kind, oid = info.split()
+            entries.append((kind, oid, name))
+    blobs = [(oid, name) for kind, oid, name in entries if kind == "blob"]
+    batch = "".join(f"{oid}\n" for oid, _ in blobs).encode()
     result = subprocess.run(["git", "cat-file", "--batch"], input=batch, capture_output=True)
     if result.returncode:
         raise CheckError(f"git cat-file: {result.stderr.decode(errors='replace').strip()}")
-    out, at = result.stdout, 0
-    short = commit[:7]
-    for name in names:
+    out, at, short = result.stdout, 0, commit[:7]
+    for kind, _, name in entries:
+        if kind != "blob":  # a submodule: its own repository, not this one's content
+            yield f"file name {name} (at {short})", name
+    for oid, name in blobs:
         header_end = out.index(b"\n", at)
         header = out[at:header_end].split()
-        if len(header) < 3:
-            raise CheckError(f"git cat-file: no content for {name}")
+        if len(header) != 3 or header[0].decode() != oid:
+            raise CheckError(f"git cat-file: unexpected answer for {name}")
         size = int(header[2])
         raw = out[header_end + 1 : header_end + 1 + size]
         at = header_end + 1 + size + 1
         yield f"file name {name} (at {short})", name
-        if b"\0" in raw[:8000]:  # binary, as git judges it: only its readable runs of text
-            for run in BINARY_TEXT.findall(raw):
-                yield f"{name} (at {short}, binary)", run.decode()
-        else:
+        if b"\0" not in raw[:8000]:  # git's test for a binary file
             yield from numbered(f"{name} (at {short})", raw.decode(errors="replace"))
 
 
@@ -133,9 +139,8 @@ def gitleaks(*args: str, stdin: str | None = None) -> bool:
     return result.returncode == 0
 
 
-def check_push(stdin: str, remote: str | None, terms) -> tuple[list[str], list[str]]:
-    found, trees, pushing = [], set(), False
-    remotes = f"--remotes={remote}" if remote else "--remotes"
+def check_push(stdin: str, terms) -> tuple[list[str], list[str]]:
+    found, commits = [], []
     for line in stdin.split("\n"):
         if not line.strip():
             continue
@@ -145,16 +150,23 @@ def check_push(stdin: str, remote: str | None, terms) -> tuple[list[str], list[s
         local_ref, local_sha, remote_ref, _ = parts
         if local_sha == ZERO:
             continue  # a deleted ref publishes nothing
-        pushing = True
         found += scan([("ref name", local_ref), ("remote ref name", remote_ref)], terms)
-        if git("cat-file", "-t", local_sha).strip() == "tag":
-            found += scan(numbered(f"tag {local_ref}", git("cat-file", "-p", local_sha)), terms)
-        commit = git("rev-parse", f"{local_sha}^{{commit}}").strip()
-        if commit not in trees:
-            trees.add(commit)
-            found += scan(files_at(commit), terms)
-        found += scan(commit_lines([commit, "--not", remotes]), terms)
-    clean = not pushing or gitleaks("git", "--log-opts=--all", ".")
+        obj = local_sha
+        while git("cat-file", "-t", obj).strip() == "tag":  # a tag can wrap another tag
+            body = git("cat-file", "-p", obj)
+            found += scan(numbered(f"tag {local_ref}", body), terms)
+            obj = body.split("\n", 1)[0].removeprefix("object ").strip()
+        if git("cat-file", "-t", obj).strip() != "commit":
+            raise CheckError(f"{local_ref} doesn't point at a commit")
+        if obj not in commits:
+            commits.append(obj)
+            found += scan(files_at(obj), terms)
+    if not commits:
+        return found, []
+    # Every message the push reaches, not only those new to the remote: git's local copy of
+    # what a remote holds can be stale, after pointing origin at a new repository, say.
+    found += scan(commit_lines(commits), terms)
+    clean = gitleaks("git", "--log-opts=--all", ".")
     return found, [] if clean else ["this repository"]
 
 
@@ -164,8 +176,7 @@ def main(argv: list[str]) -> int:
     try:
         terms = load_terms()
         if mode == "hook":
-            remote = argv[1] if len(argv) > 1 else None
-            found, leaks = check_push(sys.stdin.read(), remote, terms)
+            found, leaks = check_push(sys.stdin.read(), terms)
         elif mode == "all":
             found = scan(files_at(git("rev-parse", "HEAD").strip()), terms)
             found += scan(commit_lines(["--all"]), terms)
