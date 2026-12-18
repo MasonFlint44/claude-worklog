@@ -120,8 +120,13 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
   day types, wait types and **standards** (practices with an id, text, on/off, their
   numbers, and optionally a script check). A row can be added, changed or turned off.
-- **Skills** and the shared **guides** they load. A per-skill extra-instructions file
-  adds to a skill; a team or user can replace a guide.
+- **Skills** and the shared **guide** they load: the ground rules. Each skill runs
+  `worklog guide <skill>` as it loads, and its output joins the prompt. In the data folder,
+  or an add-on's `worklog/` folder, `guides/ground-rules.md` replaces the rules (the user's
+  wins, then the last add-on listed) and `skills/<skill>.md` adds to one skill. The command
+  exits 0 and says any problem in its output, since a failed load-time command stops the
+  whole skill. Claude Code can turn those commands off (`disableSkillShellExecution`), so
+  each skill also says to run the command when the rules aren't shown.
 
 TOML because Python reads it without dependencies, it allows comments, and it doesn't
 guess types (YAML reads `12:40` as 760 and `no` as false).

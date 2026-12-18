@@ -46,10 +46,11 @@ happens outside this repository, and none of its data comes here.
 3. **Shared guide and customization.** The ground rules every skill loads: draft and
    never post unless asked; one yes covers one write, and the write is read back; drafts
    don't mention worklog; never make up a value (a missing one is a "needs: …"
-   placeholder); compute dates; run `date` before anything that depends on the time,
-   never guess it; prefer a dated addendum for anything already shared, otherwise edit
-   freely; write decisions down when made; when a request would break a standard, say
-   so plainly and offer what would meet it; a failed or "couldn't check" result is
+   placeholder); read live values where they live; compute dates; never guess the time
+   (worklog's commands read the clock themselves; Claude runs `date` before writing or
+   reasoning about one); prefer a dated addendum for anything already shared, otherwise
+   edit freely; write decisions down when made; when a request would break a standard,
+   say so plainly and offer what would meet it; a failed or "couldn't check" result is
    never read as clean; from the calendar, read only titles, times and the user's
    response, and a private event is "busy". Plus per-skill extra-instructions files and
    replacing a guide.
@@ -61,8 +62,8 @@ happens outside this repository, and none of its data comes here.
    gates, forward-only moves, which statuses count toward WIP), simple by default (To
    Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
    Tracking); add-ons listed in settings, found through `claude plugin list` (PR 2) at
-   session start; everything compiled into one JSON cache that hooks read; `worklog
-   settings get/list`.
+   session start, their guide files passed to `worklog guide`; everything compiled into
+   one JSON cache that hooks read; `worklog settings get/list`.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
    running record (day plans with their block format, wraps, preps, briefs, drafts);
