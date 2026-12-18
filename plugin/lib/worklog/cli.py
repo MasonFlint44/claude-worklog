@@ -9,13 +9,19 @@ worklog hook session-start    the text Claude gets at session start and after co
 from __future__ import annotations
 
 import json
+import os
 import sys
+import time
+import traceback
+from pathlib import Path
 
 from worklog import addons, paths
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
 SESSION_TEXT_BUDGET = 2_000
+HOOK_ERRORS = "hook-errors.log"  # in $CLAUDE_PLUGIN_DATA, for doctor to report
+HOOK_ERRORS_MAX = 100_000  # bytes; past this the log starts over
 
 
 def version() -> str:
@@ -29,19 +35,63 @@ def session_text() -> str:
     if folder is None:
         return ""
     text = f"worklog {version()} is keeping a work log in {folder}."
-    if len(text) > SESSION_TEXT_BUDGET:
-        raise ValueError(f"session-start text is {len(text)} characters, over its budget")
-    return text
+    return text[:SESSION_TEXT_BUDGET]
+
+
+def hook_session_start() -> None:
+    sys.stdin.read()  # the event, unused so far
+    text = session_text()
+    if text:
+        print(text)
+
+
+HOOKS = {"session-start": hook_session_start}
+
+
+def run_hook(name: str) -> int:
+    """A hook runs in every session, and Claude Code shows a failed one only in verbose
+    mode, so a failure is logged for doctor and the hook exits 0, adding nothing."""
+    try:
+        HOOKS[name]()
+    except Exception:
+        log_hook_error(name, traceback.format_exc())
+    return 0
+
+
+def log_hook_error(name: str, details: str) -> None:
+    print(f"worklog: the {name} hook failed:\n{details}", file=sys.stderr)
+    folder = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not folder:
+        return
+    try:
+        log = Path(folder) / HOOK_ERRORS
+        log.parent.mkdir(parents=True, exist_ok=True)
+        if log.is_file() and log.stat().st_size > HOOK_ERRORS_MAX:
+            log.unlink()
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        with log.open("a") as out:
+            out.write(f"{stamp} {name} {version_or_unknown()}\n{details}\n")
+    except OSError:
+        pass  # nowhere to record it; stderr has it
+
+
+def version_or_unknown() -> str:
+    try:
+        return version()
+    except Exception:
+        return "unknown"
 
 
 def main(argv: list[str]) -> int:
-    command = argv[:2] if argv[:1] == ["hook"] else argv[:1]
+    if argv[:1] == ["hook"] and len(argv) == 2 and argv[1] in HOOKS:
+        return run_hook(argv[1])
+    command = argv[:1]
     if command == ["version"]:
         print(version())
     elif command == ["where"]:
         folder = paths.data_folder()
         if folder is None:
-            print(f"no data folder: WORKLOG_HOME isn't set and {paths.DEFAULT} doesn't exist")
+            print(f"no data folder: {paths.data_folder_problem()}")
             return 1
         print(folder)
     elif command == ["addons"]:
@@ -52,11 +102,6 @@ def main(argv: list[str]) -> int:
             return 2
         for name, root in sorted(found.items()):
             print(f"{name}\t{root}")
-    elif command == ["hook", "session-start"]:
-        sys.stdin.read()  # the event, unused so far
-        text = session_text()
-        if text:
-            print(text)
     else:
         print(__doc__, file=sys.stderr)
         return 2

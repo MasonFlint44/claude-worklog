@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,10 @@ WORKLOG = PLUGIN / "bin" / "worklog"
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """An empty home, with no WORKLOG_HOME."""
+    """An empty home, with none of the variables worklog reads."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("WORKLOG_HOME", raising=False)
+    for name in ("WORKLOG_HOME", "WORKLOG_PYTHON", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_DATA"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(paths, "DEFAULT", tmp_path / ".local" / "share" / "worklog")
     return tmp_path
 
@@ -44,8 +46,22 @@ def test_the_default_folder_is_used_when_it_exists(home):
 
 def test_worklog_home_wins(home, monkeypatch):
     paths.DEFAULT.mkdir(parents=True)
+    (home / "elsewhere").mkdir()
     monkeypatch.setenv("WORKLOG_HOME", str(home / "elsewhere"))
     assert paths.data_folder() == home / "elsewhere"
+
+
+@pytest.mark.parametrize(
+    ("setting", "problem"),
+    [("log", "isn't a full path"), ("/nowhere/worklog", "isn't a folder")],
+)
+def test_an_unusable_worklog_home_means_none_not_the_default(home, monkeypatch, setting, problem):
+    """A relative path would be a different folder in every project; a missing one is a
+    typo or a moved folder. Neither falls back to the default."""
+    paths.DEFAULT.mkdir(parents=True)
+    monkeypatch.setenv("WORKLOG_HOME", setting)
+    assert paths.data_folder() is None
+    assert problem in paths.data_folder_problem()
 
 
 # ---- the session-start text ----
@@ -53,6 +69,61 @@ def test_worklog_home_wins(home, monkeypatch):
 
 def test_no_text_without_a_data_folder(home):
     assert cli.session_text() == ""
+
+
+def test_text_over_its_budget_is_cut_to_fit(home, monkeypatch):
+    paths.DEFAULT.mkdir(parents=True)
+    monkeypatch.setattr(cli, "SESSION_TEXT_BUDGET", 20)
+    assert len(cli.session_text()) == 20
+
+
+# ---- a hook never fails loudly ----
+
+
+def test_a_failing_hook_exits_0_and_logs_for_doctor(home, monkeypatch, capsys):
+    def broken():
+        raise RuntimeError("boom")
+
+    monkeypatch.setitem(cli.HOOKS, "session-start", broken)
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(home / "plugin-data"))
+    assert cli.main(["hook", "session-start"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "RuntimeError: boom" in captured.err
+    log = (home / "plugin-data" / cli.HOOK_ERRORS).read_text()
+    assert " session-start " in log
+    assert "RuntimeError: boom" in log
+
+
+def test_the_hook_error_log_starts_over_when_large(home, monkeypatch):
+    monkeypatch.setitem(cli.HOOKS, "session-start", lambda: 1 / 0)
+    data = home / "plugin-data"
+    data.mkdir()
+    (data / cli.HOOK_ERRORS).write_text("x" * (cli.HOOK_ERRORS_MAX + 1))
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
+    cli.main(["hook", "session-start"])
+    log = (data / cli.HOOK_ERRORS).read_text()
+    assert log.count("ZeroDivisionError") == 1
+    assert len(log) < cli.HOOK_ERRORS_MAX
+
+
+def test_a_plugin_that_cannot_load_still_exits_0_from_a_hook(env, tmp_path):
+    copy = tmp_path / "plugin"
+    shutil.copytree(PLUGIN, copy)
+    (copy / "lib" / "worklog" / "cli.py").write_text("def broken(:\n")
+    hook = subprocess.run(
+        [str(copy / "bin" / "worklog"), "hook", "session-start"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert (hook.returncode, hook.stdout) == (0, "")
+    assert "couldn't load" in hook.stderr
+    command = subprocess.run(
+        [str(copy / "bin" / "worklog"), "version"], capture_output=True, text=True, env=env
+    )
+    assert command.returncode == 1
+    assert "SyntaxError" in command.stderr
 
 
 def test_text_names_the_data_folder_and_version(home):
@@ -108,10 +179,54 @@ def test_claude_is_not_asked_when_no_add_ons_are_listed(fake_claude, tmp_path):
     assert not (tmp_path / "claude-ran-in").exists()
 
 
-def test_a_failing_claude_is_an_error_not_an_empty_list(fake_claude, tmp_path):
-    (tmp_path / "plugins.json").write_text("not json")
-    with pytest.raises(addons.AddonError, match="no JSON"):
+def test_claude_is_asked_in_claude_project_dir_when_set(fake_claude, tmp_path, monkeypatch):
+    """The list applies a project's plugin settings only from the project's top folder."""
+    project = tmp_path / "project"
+    (project / "sub").mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    monkeypatch.chdir(project / "sub")
+    addons.found(["team-rules"])
+    assert (tmp_path / "claude-ran-in").read_text().strip() == str(project)
+
+
+@pytest.mark.parametrize(
+    ("output", "error"),
+    [
+        ("not json", "no JSON"),
+        ('{"plugins": []}', "unexpected shape"),
+        ("null", "unexpected shape"),
+        ('["a string"]', "unexpected shape"),
+    ],
+)
+def test_bad_output_is_an_error_not_an_empty_list(fake_claude, tmp_path, output, error):
+    (tmp_path / "plugins.json").write_text(output)
+    with pytest.raises(addons.AddonError, match=error):
         addons.found(["team-rules"])
+
+
+def test_entries_missing_fields_are_skipped(fake_claude, tmp_path):
+    entries = [{"enabled": True, "installPath": "/x"}, {"id": "team-rules", "enabled": True}]
+    (tmp_path / "plugins.json").write_text(json.dumps(entries))
+    assert addons.found(["team-rules"]) == {}
+
+
+def test_claude_failing_is_an_error(fake_claude, tmp_path):
+    (tmp_path / "claude-bin" / "claude").write_text("#!/bin/sh\necho 'not logged in' >&2\nexit 3\n")
+    with pytest.raises(addons.AddonError, match="failed: not logged in"):
+        addons.found(["team-rules"])
+
+
+def test_claude_hanging_is_an_error(fake_claude, tmp_path, monkeypatch):
+    (tmp_path / "claude-bin" / "claude").write_text("#!/bin/sh\nexec sleep 5\n")
+    monkeypatch.setattr(addons, "TIMEOUT", 0.5)
+    with pytest.raises(addons.AddonError, match="took over"):
+        addons.found(["team-rules"])
+
+
+def test_the_timeout_is_well_under_the_hooks():
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())
+    hook_timeout = hooks["hooks"]["SessionStart"][0]["hooks"][0]["timeout"]
+    assert hook_timeout / 2 >= addons.TIMEOUT
 
 
 def test_no_claude_command_is_an_error(monkeypatch, tmp_path):
@@ -143,10 +258,17 @@ def env(home):
 def test_where_without_a_data_folder(env):
     result = run("where", env=env)
     assert result.returncode == 1
-    assert "no data folder" in result.stdout
+    assert "no data folder: WORKLOG_HOME isn't set" in result.stdout
+
+
+def test_where_names_what_is_wrong_with_worklog_home(env):
+    result = run("where", env={**env, "WORKLOG_HOME": "log"})
+    assert result.returncode == 1
+    assert "isn't a full path" in result.stdout
 
 
 def test_where_with_worklog_home(env, home):
+    (home / "log").mkdir()
     result = run("where", env={**env, "WORKLOG_HOME": str(home / "log")})
     assert (result.returncode, result.stdout.strip()) == (0, str(home / "log"))
 
@@ -196,12 +318,39 @@ def test_python_too_old_is_said_plainly(env, tmp_path):
     assert "needs Python 3.11 or later (python3 is 3.9.6)" in result.stderr
 
 
-def test_worklog_python_is_tried_first(env, tmp_path):
+def test_worklog_python_is_used_and_its_check_prints_nothing(env, tmp_path):
     fake = tmp_path / "chosen-python"
     fake.write_text('#!/bin/sh\necho "chosen $*"\n')
     fake.chmod(0o755)
     result = run("version", env={**env, "WORKLOG_PYTHON": str(fake)})
-    assert result.stdout.splitlines()[-1].startswith("chosen -E -s ")
+    assert result.stdout == f"chosen -E -s {PLUGIN / 'lib' / 'main.py'} version\n"
+
+
+def test_a_broken_worklog_python_is_said_plainly(env, tmp_path):
+    result = run("version", env={**env, "WORKLOG_PYTHON": str(tmp_path / "nowhere")})
+    assert result.returncode == 1
+    assert "WORKLOG_PYTHON is" in result.stderr
+
+
+def test_versioned_pythons_are_tried_before_python3(env, tmp_path):
+    """On a Mac without the developer tools, running python3 opens an install dialog."""
+    bin_dir = tmp_path / "fakebin"
+    bin_dir.mkdir()
+    marker = tmp_path / "python3-ran"
+    fake = bin_dir / "python3"
+    fake.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
+    fake.chmod(0o755)
+    (bin_dir / "python3.11").symlink_to(sys.executable)
+    for tool in ("dirname", "readlink"):
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    result = subprocess.run(
+        ["/bin/sh", str(WORKLOG), "version"],
+        capture_output=True,
+        text=True,
+        env={**env, "PATH": str(bin_dir)},
+    )
+    assert result.stdout.strip() == cli.version()
+    assert not marker.exists()
 
 
 # ---- the hook file ----

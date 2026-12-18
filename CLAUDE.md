@@ -50,6 +50,11 @@ committed: a screenshot can show what no text scan can see.
 
 - Runtime is Python 3.11+ standard library only (`tomllib` for config). Dev tools stay
   in the uv dev group.
+- A hook never fails loudly: it runs in every session, and Claude Code shows a failure
+  only in verbose mode. Hooks go through `run_hook` in `cli.py`, which logs any error to
+  `$CLAUDE_PLUGIN_DATA/hook-errors.log` for `doctor` and exits 0.
+- Output from another tool (`claude`, `git`, a connector) is checked for shape, and a
+  failure is reported as "couldn't check", never read as an empty answer.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags
   such as `date -d` or `sed -i`.
 - Tests and evals use fake data only. Nothing in this repository may name a real

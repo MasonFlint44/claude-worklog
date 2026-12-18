@@ -133,12 +133,13 @@ A team's rules, card kinds, deploy steps, connectors and skills ship as their ow
 plugin, depending on worklog. Add-ons are listed by name in the data folder's settings.
 Worklog finds them through `claude plugin list --json`, which gives each plugin's
 current folder and whether it's on for the folder Claude Code runs in, project settings
-included; it's asked only when settings list add-ons. A plugin's folder changes with
-every update and old folders stay on disk for a while, so worklog never keeps a folder
-of its own. Plugins loaded with `--plugin-dir` aren't in that list; how an add-on is
-tried out during development is settled with the add-on skeleton. An add-on only adds to
-worklog: removing or turning it off stops its rules from the next session, keeps its
-data, and `doctor` reports it if it's still listed.
+included; it's asked only when settings list add-ons, from `$CLAUDE_PROJECT_DIR`, since
+it applies a project's settings only from the project's top folder. A plugin's folder
+changes with every update and old folders stay on disk for a while, so worklog never
+keeps a folder of its own. Plugins loaded with `--plugin-dir` aren't in that list; how
+an add-on is tried out during development is settled with the add-on skeleton. An add-on
+only adds to worklog: removing or turning it off stops its rules from the next session,
+keeps its data, and `doctor` reports it if it's still listed.
 
 ## Skills
 
