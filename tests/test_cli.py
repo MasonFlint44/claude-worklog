@@ -95,6 +95,14 @@ def test_a_failing_hook_exits_0_and_logs_for_doctor(home, monkeypatch, capsys):
     assert "RuntimeError: boom" in log
 
 
+def test_an_unknown_hook_exits_0_and_logs(env, tmp_path):
+    """Exit 2 from a hook is a blocking error in Claude Code."""
+    data = tmp_path / "plugin-data"
+    result = run("hook", "no-such-hook", env={**env, "CLAUDE_PLUGIN_DATA": str(data)})
+    assert (result.returncode, result.stdout) == (0, "")
+    assert "no hook named 'no-such-hook'" in (data / cli.HOOK_ERRORS).read_text()
+
+
 def test_the_hook_error_log_starts_over_when_large(home, monkeypatch):
     monkeypatch.setitem(cli.HOOKS, "session-start", lambda: 1 / 0)
     data = home / "plugin-data"
@@ -115,10 +123,13 @@ def test_a_plugin_that_cannot_load_still_exits_0_from_a_hook(env, tmp_path):
         [str(copy / "bin" / "worklog"), "hook", "session-start"],
         capture_output=True,
         text=True,
-        env=env,
+        env={**env, "CLAUDE_PLUGIN_DATA": str(tmp_path / "plugin-data")},
     )
     assert (hook.returncode, hook.stdout) == (0, "")
     assert "couldn't load" in hook.stderr
+    log = (tmp_path / "plugin-data" / cli.HOOK_ERRORS).read_text()
+    assert " session-start loader" in log
+    assert "SyntaxError" in log
     command = subprocess.run(
         [str(copy / "bin" / "worklog"), "version"], capture_output=True, text=True, env=env
     )
@@ -204,10 +215,33 @@ def test_bad_output_is_an_error_not_an_empty_list(fake_claude, tmp_path, output,
         addons.found(["team-rules"])
 
 
-def test_entries_missing_fields_are_skipped(fake_claude, tmp_path):
-    entries = [{"enabled": True, "installPath": "/x"}, {"id": "team-rules", "enabled": True}]
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"enabled": True, "installPath": "/x"},  # no id
+        {"id": "team-rules@m", "isEnabled": True, "installPath": "/x"},  # enabled renamed
+        {"id": "team-rules@m", "enabled": True},  # no folder
+        {"id": "team-rules@m", "enabled": True, "installPath": {"a": 1}},  # not a path
+    ],
+)
+def test_an_entry_missing_a_field_is_an_error_not_an_add_on_turned_off(
+    fake_claude, tmp_path, entry
+):
+    (tmp_path / "plugins.json").write_text(json.dumps([entry]))
+    with pytest.raises(addons.AddonError):
+        addons.found(["team-rules"])
+
+
+def test_built_in_plugins_have_no_folder_and_are_skipped(fake_claude, tmp_path):
+    entries = [*PLUGINS, {"id": "agents-md@builtin", "enabled": True}]
     (tmp_path / "plugins.json").write_text(json.dumps(entries))
-    assert addons.found(["team-rules"]) == {}
+    assert addons.found(["team-rules"]) == {"team-rules": Path("/cache/team-rules/1.2.0")}
+
+
+def test_output_that_is_not_utf8_is_still_read(fake_claude, tmp_path):
+    listing = json.dumps(PLUGINS).encode().replace(b"team-market", b"team-m\xffrket")
+    (tmp_path / "plugins.json").write_bytes(listing)
+    assert "team-rules" in addons.found(["team-rules"])
 
 
 def test_claude_failing_is_an_error(fake_claude, tmp_path):
@@ -257,14 +291,14 @@ def env(home):
 
 def test_where_without_a_data_folder(env):
     result = run("where", env=env)
-    assert result.returncode == 1
-    assert "no data folder: WORKLOG_HOME isn't set" in result.stdout
+    assert (result.returncode, result.stdout) == (1, "")
+    assert "no data folder: WORKLOG_HOME isn't set" in result.stderr
 
 
 def test_where_names_what_is_wrong_with_worklog_home(env):
     result = run("where", env={**env, "WORKLOG_HOME": "log"})
-    assert result.returncode == 1
-    assert "isn't a full path" in result.stdout
+    assert (result.returncode, result.stdout) == (1, "")
+    assert "isn't a full path" in result.stderr
 
 
 def test_where_with_worklog_home(env, home):
@@ -299,23 +333,58 @@ def test_an_unknown_command_shows_the_usage(env):
     assert "worklog where" in result.stderr
 
 
-def test_python_too_old_is_said_plainly(env, tmp_path):
-    """macOS's /usr/bin/python3 is 3.9. A fake python3 fails the version check."""
+def fake_bin(tmp_path):
+    """A PATH holding only the tools bin/worklog needs, and no Python."""
     bin_dir = tmp_path / "fakebin"
     bin_dir.mkdir()
+    for tool in ("dirname", "readlink", "uname", "date", "mkdir"):
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    return bin_dir
+
+
+def old_python3(bin_dir):
+    """macOS's /usr/bin/python3 is 3.9: this one fails the version check."""
     fake = bin_dir / "python3"
     fake.write_text('#!/bin/sh\ncase "$2" in *print*) echo 3.9.6 ;; *) exit 1 ;; esac\n')
     fake.chmod(0o755)
-    for tool in ("dirname", "readlink"):
-        (bin_dir / tool).symlink_to(shutil.which(tool))
-    result = subprocess.run(
-        ["/bin/sh", str(WORKLOG), "version"],
+
+
+def run_with_path(bin_dir, *args, env):
+    return subprocess.run(
+        ["/bin/sh", str(WORKLOG), *args],
         capture_output=True,
         text=True,
         env={**env, "PATH": str(bin_dir)},
     )
+
+
+def test_python_too_old_is_said_plainly(env, tmp_path):
+    bin_dir = fake_bin(tmp_path)
+    old_python3(bin_dir)
+    result = run_with_path(bin_dir, "version", env=env)
     assert result.returncode == 1
     assert "needs Python 3.11 or later (python3 is 3.9.6)" in result.stderr
+
+
+def test_python_too_old_in_a_hook_exits_0_and_logs(env, tmp_path):
+    bin_dir = fake_bin(tmp_path)
+    old_python3(bin_dir)
+    data = tmp_path / "plugin-data"
+    result = run_with_path(
+        bin_dir, "hook", "session-start", env={**env, "CLAUDE_PLUGIN_DATA": str(data)}
+    )
+    assert (result.returncode, result.stdout) == (0, "")
+    log = (data / cli.HOOK_ERRORS).read_text()
+    assert " session-start launcher" in log
+    assert "needs Python 3.11 or later" in log
+
+
+def test_a_bad_worklog_python_in_a_hook_exits_0_and_logs(env, tmp_path):
+    data = tmp_path / "plugin-data"
+    hook_env = {**env, "WORKLOG_PYTHON": "/nowhere", "CLAUDE_PLUGIN_DATA": str(data)}
+    result = run("hook", "session-start", env=hook_env)
+    assert (result.returncode, result.stdout) == (0, "")
+    assert "WORKLOG_PYTHON is /nowhere" in (data / cli.HOOK_ERRORS).read_text()
 
 
 def test_worklog_python_is_used_and_its_check_prints_nothing(env, tmp_path):
@@ -334,21 +403,13 @@ def test_a_broken_worklog_python_is_said_plainly(env, tmp_path):
 
 def test_versioned_pythons_are_tried_before_python3(env, tmp_path):
     """On a Mac without the developer tools, running python3 opens an install dialog."""
-    bin_dir = tmp_path / "fakebin"
-    bin_dir.mkdir()
+    bin_dir = fake_bin(tmp_path)
     marker = tmp_path / "python3-ran"
     fake = bin_dir / "python3"
     fake.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
     fake.chmod(0o755)
     (bin_dir / "python3.11").symlink_to(sys.executable)
-    for tool in ("dirname", "readlink"):
-        (bin_dir / tool).symlink_to(shutil.which(tool))
-    result = subprocess.run(
-        ["/bin/sh", str(WORKLOG), "version"],
-        capture_output=True,
-        text=True,
-        env={**env, "PATH": str(bin_dir)},
-    )
+    result = run_with_path(bin_dir, "version", env=env)
     assert result.stdout.strip() == cli.version()
     assert not marker.exists()
 

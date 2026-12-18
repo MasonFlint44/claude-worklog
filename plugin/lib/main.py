@@ -5,13 +5,27 @@ import sys
 try:
     from worklog.cli import main
 except Exception:
-    # Even a broken install mustn't fail a hook loudly in every session; cli.py's own
-    # guard can't help when cli.py can't be loaded.
-    if sys.argv[1:2] == ["hook"]:
-        import traceback
+    # Even a broken install mustn't fail a hook loudly in every session. cli.py's own
+    # guard can't help when cli.py can't be loaded, so this logs the same way it does.
+    if sys.argv[1:2] != ["hook"]:
+        raise
+    import os
+    import time
+    import traceback
+    from pathlib import Path
 
-        print(f"worklog: couldn't load:\n{traceback.format_exc()}", file=sys.stderr)
-        sys.exit(0)
-    raise
+    details = traceback.format_exc()
+    print(f"worklog: couldn't load:\n{details}", file=sys.stderr)
+    folder = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if folder:
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            name = sys.argv[2] if len(sys.argv) > 2 else "unnamed"
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            with (Path(folder) / "hook-errors.log").open("a") as log:
+                log.write(f"{stamp} {name} loader\n{details}\n")
+        except OSError:
+            pass
+    sys.exit(0)
 
 sys.exit(main(sys.argv[1:]))

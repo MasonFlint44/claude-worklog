@@ -50,8 +50,11 @@ HOOKS = {"session-start": hook_session_start}
 
 def run_hook(name: str) -> int:
     """A hook runs in every session, and Claude Code shows a failed one only in verbose
-    mode, so a failure is logged for doctor and the hook exits 0, adding nothing."""
+    mode (and treats exit 2 as blocking), so a failure is logged for doctor and the hook
+    exits 0, adding nothing. bin/worklog and main.py log the same way before this runs."""
     try:
+        if name not in HOOKS:
+            raise LookupError(f"no hook named {name!r}")
         HOOKS[name]()
     except Exception:
         log_hook_error(name, traceback.format_exc())
@@ -83,15 +86,15 @@ def version_or_unknown() -> str:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["hook"] and len(argv) == 2 and argv[1] in HOOKS:
-        return run_hook(argv[1])
+    if argv[:1] == ["hook"]:
+        return run_hook(argv[1] if len(argv) > 1 else "unnamed")
     command = argv[:1]
     if command == ["version"]:
         print(version())
     elif command == ["where"]:
         folder = paths.data_folder()
         if folder is None:
-            print(f"no data folder: {paths.data_folder_problem()}")
+            print(f"worklog: no data folder: {paths.data_folder_problem()}", file=sys.stderr)
             return 1
         print(folder)
     elif command == ["addons"]:

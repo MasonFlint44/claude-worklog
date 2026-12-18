@@ -25,7 +25,9 @@ Principles:
 ## The data folder
 
 - Found by `WORKLOG_HOME` (setup always sets it in Claude Code's settings), else the
-  default `~/.local/share/worklog`. With neither, worklog does nothing.
+  default `~/.local/share/worklog`. A `WORKLOG_HOME` that isn't a full path to an existing
+  folder counts as no data folder, not as the default. With no data folder, worklog does
+  nothing.
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
   Every change is committed and pushed in the background, retried when offline.
 - One machine writes. More than one is on the roadmap.

@@ -39,6 +39,7 @@ def enabled_plugins(cwd: Path | None = None) -> dict[str, Path]:
             cwd=cwd,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=TIMEOUT,
         )
     except subprocess.TimeoutExpired as error:
@@ -51,14 +52,23 @@ def enabled_plugins(cwd: Path | None = None) -> dict[str, Path]:
         plugins = json.loads(result.stdout)
     except json.JSONDecodeError as error:
         raise AddonError(f"claude plugin list gave no JSON ({error})") from error
-    # Another tool's output: check its shape rather than trust it.
+    # Another tool's output: check its shape rather than trust it, so a renamed field
+    # reads as "couldn't check", not as every add-on turned off.
     if not isinstance(plugins, list) or not all(isinstance(p, dict) for p in plugins):
         raise AddonError("claude plugin list gave output of an unexpected shape")
     enabled = {}
     for plugin in plugins:
-        plugin_id, folder = plugin.get("id"), plugin.get("installPath")
-        if plugin.get("enabled") is True and isinstance(plugin_id, str) and folder:
-            enabled[plugin_id.split("@", 1)[0]] = Path(str(folder))
+        plugin_id, on = plugin.get("id"), plugin.get("enabled")
+        if not isinstance(plugin_id, str) or not isinstance(on, bool):
+            raise AddonError(f"claude plugin list gave an entry without id or enabled: {plugin}")
+        if not on:
+            continue
+        folder = plugin.get("installPath")
+        if folder is None and plugin_id.endswith("@builtin"):
+            continue  # built into Claude Code, with no folder; never an add-on
+        if not isinstance(folder, str) or not folder:
+            raise AddonError(f"claude plugin list gave {plugin_id} no folder")
+        enabled[plugin_id.split("@", 1)[0]] = Path(folder)
     return enabled
 
 
