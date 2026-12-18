@@ -1,0 +1,3 @@
+#!/bin/sh
+# Turned on per clone with: git config core.hooksPath githooks
+exec "$(git rev-parse --show-toplevel)/scripts/prepush.sh" "$@"

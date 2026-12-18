@@ -1,0 +1,29 @@
+[project]
+name = "worklog"
+version = "0.0.1"
+description = "A Claude Code plugin: a work log that keeps itself."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-rs"  # name each skipped test and why
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["plugin", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PTH"]
