@@ -44,7 +44,7 @@ Principles:
   format.json                            each kind of file's version
   recording.toml                         on or off, and the ignored folders
   settings.toml  tables/  guides/  skills/    the user's changes
-  entries/<workday>/<session>.jsonl      the log itself
+  entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
@@ -53,8 +53,10 @@ Principles:
   ```
 
 - **Entries** are the log, one file per session per day, so parallel sessions never write to
-  the same file. What was typed is never kept, only when and where. **Ledgers** are worked
-  out from them, plus what the user agreed to (an estimate, a due date).
+  the same file. What was typed is never kept, only when and where. The date is the
+  calendar's: recording runs on every message, so it uses no settings, and which workday a
+  late night belongs to is worked out on reading. **Ledgers** are worked out from them,
+  plus what the user agreed to (an estimate, a due date).
 - **Drafts** are deleted once posted and checked; git keeps a copy. One the user posted by
   hand can't be told, so the weekly wrap asks about drafts left for 14 days (a setting).
 - **`recording.toml`** is apart from the settings so every open session, whatever its version,

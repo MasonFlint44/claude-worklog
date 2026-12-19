@@ -72,7 +72,7 @@ happens outside this repository, and none of its data comes here.
    break one, say so plainly and offer what would meet it; the user decides.
 5. **Data folder and stores.** Where each store goes; `format.json` with a version for each
    kind of file, the rule for what a session may use, and the lock (`design.md`, Changing the
-   format); `recording.toml`; entries, one JSONL file per session per workday, readers
+   format); `recording.toml`; entries, one JSONL file per session per day, readers
    skipping a torn last line; the append-only day plan, with what it said at any time and
    what changed, and `worklog plan`; the workday, from the `day_starts` setting; the sample
    data-folder generator. Each later store sets its own columns or fields, with the code
@@ -85,7 +85,8 @@ happens outside this repository, and none of its data comes here.
    closing routines, an early finish; hack, deploy and partial-absence days);
    working-day math, including time-boxed dates; the workday printed on the "Loaded" line
    of `worklog guide`, since after midnight `date` gives the next day. Settings: working
-   days, the day's end, lunch.
+   days; when work starts and ends, for every day or one weekday (an early Monday); lunch.
+   One date can end early too. An add-on can set a team's defaults.
 
 ## Phase 1: Stores
 
