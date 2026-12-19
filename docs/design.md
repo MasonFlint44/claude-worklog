@@ -115,11 +115,17 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 
 Three kinds, each with stable ids, layered defaults → add-ons → user:
 
-- **Settings:** single values, each with a type, default and description. A user's
-  change keeps a "why" and a "since".
+- **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
   day types, wait types and **standards** (practices with an id, text, on/off, their
-  numbers, and optionally a script check). A row can be added, changed or turned off.
+  numbers, the skills they apply to, and optionally a script check). A row can be added,
+  changed, moved or turned off. `worklog guide` gives each skill the standards that are on
+  and apply to it.
+- Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
+  per row. An add-on and the user write only what they change. The reason for a change is
+  a comment, and git has its date.
+- A mistake in a file is reported, and what it would have changed stays as it was.
+- Nothing is cached: reading the files takes under a tenth of a second.
 - **Skills** and the shared **guide** they load: the ground rules. Each skill runs
   `worklog guide <skill>` as it loads, and its output joins the prompt. In the data folder,
   `guides/ground-rules.md` replaces the rules and `skills/<skill>.md` adds to one skill. An
@@ -139,16 +145,19 @@ defaults" option.
 ## Add-ons
 
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
-plugin, depending on worklog. Add-ons are listed by name in the data folder's settings.
-Worklog finds them through `claude plugin list --json`, which gives each plugin's
-current folder and whether it's on for the folder Claude Code runs in, project settings
-included; it's asked only when settings list add-ons, from `$CLAUDE_PROJECT_DIR`, since
-it applies a project's settings only from the project's top folder. A plugin's folder
-changes with every update and old folders stay on disk for a while, so worklog never
-keeps a folder of its own. Plugins loaded with `--plugin-dir` aren't in that list; how
-an add-on is tried out during development is settled with the add-on skeleton. An add-on
-only adds to worklog: removing or turning it off stops its rules from the next session,
-keeps its data, and `doctor` reports it if it's still listed.
+plugin, depending on worklog. Add-ons are listed in the data folder's settings by full
+id, `plugin@marketplace`. Worklog finds them through `claude plugin list --json`, which
+gives each plugin's current folder and whether it's on for the folder Claude Code runs
+in, project settings included; it's asked only when settings list add-ons, from
+`$CLAUDE_PROJECT_DIR`, since it applies a project's settings only from the project's top
+folder. The session-start hook asks, and passes the answer to that session's commands in
+their environment; there's no shared copy, since an add-on can be on in one project and
+off in another. A plugin's folder changes with every update and old folders stay on disk
+for a while, so worklog never keeps a folder of its own. Plugins loaded with
+`--plugin-dir` aren't in that list; how an add-on is tried out during development is
+settled with the add-on skeleton. An add-on only adds to worklog: removing or turning it
+off stops its rules from the next session, keeps its data, and `doctor` reports it if
+it's still listed.
 
 ## Skills
 
