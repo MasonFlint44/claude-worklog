@@ -60,9 +60,10 @@ happens outside this repository, and none of its data comes here.
    type, default and description; tables with stable row ids (add, change, turn off);
    categories, tags and standards (core ships a few: a date in every "when" answer, on;
    a silent-card limit in working days, off; a WIP limit, off; cards only move forward,
-   off); the card workflow (statuses, the comment on entering each, optional gates,
-   which statuses count toward WIP), simple by default (To Do, In Progress, Blocked,
-   Review, Done); card kinds (Feature, Bug fix, Ops, Investigation, Tracking); add-ons
+   off), each naming the skills and, where it matters, the card statuses it covers; the
+   card workflow (statuses, the comment on entering each, optional gates), simple by
+   default (To Do, In Progress, Blocked, Review, Done); card kinds (Feature, Bug fix, Ops,
+   Maintenance, Investigation, Tracking); add-ons
    listed in settings, found through `claude plugin list` (PR 2) at session start, their
    skill instructions passed to `worklog guide`; `worklog settings get/list`. No cache:
    reading the files is fast enough, and one shared copy would be wrong where an add-on
@@ -124,8 +125,9 @@ happens outside this repository, and none of its data comes here.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
-    untracked, tag totals, after-hours, focus planned and done, a `reconstructed` flag
-    and a short note.
+    untracked, tag totals, after-hours, focus planned and done (how long without a switch
+    counts as focus is a setting, an hour by default), a `reconstructed` flag and a short
+    note.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
