@@ -13,6 +13,9 @@ separate folder; this repository holds only the process.
     `"${CLAUDE_PLUGIN_ROOT}/bin/worklog" hook <name>`.
   - `plugin/guides/ground-rules.md` is what every skill loads first, through
     `worklog guide`.
+  - `plugin/config/` holds the default settings and tables, in the same files an add-on
+    (`worklog/`) and the data folder use; `plugin/lib/worklog/config.py` layers them and
+    lists each table's fields.
   - `plugin/evals/` holds the `claude plugin eval` cases; `claude plugin eval` only reads
     them from inside the plugin.
 - `docs/PLAN.md` is the build plan, one pull request at a time; `docs/design.md` holds

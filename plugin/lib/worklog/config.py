@@ -1,0 +1,350 @@
+"""Settings and tables, in layers: worklog's defaults, then add-ons, then the user.
+
+Every layer has the same files, in the plugin's config/, an add-on's worklog/ and the data
+folder, and holds only what it changes:
+
+    settings.toml           name = value
+    tables/<table>.toml     [row-id], then the fields to change; a new id adds a row
+
+Any row can also have `on = false`, which turns it off, and `before = "<row-id>"`, which
+moves it, since a table's order can matter. A mistake (a name that doesn't exist, the wrong
+type) is listed in `problems` and what it would have changed stays as it was, so one typo
+doesn't stop worklog. A misspelled skill or status is reported too, but the list it's in is
+used as written. While an add-on that's listed is off, a name nobody knows may be that
+add-on's, so it's listed in `waiting` instead.
+
+A standard's text can use {statuses}, its `statuses` by name, and {name} for any number the
+standard has. Two braces, {{name}}, stay as they are with one pair removed.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from worklog import addons, files, paths
+
+# The skills a standard can name, besides those of the add-ons that are on.
+SKILLS = {
+    "daily-plan",
+    "daily-wrap",
+    "daily-standup",
+    "weekly-wrap",
+    "card-plan",
+    "card-update",
+    "meeting-prep",
+    "meeting-debrief",
+    "time-off",
+    "deploy-prep",
+    "deploy",
+    "pr-review",
+    "report",
+}
+TYPES = {"bool": bool, "int": int, "text": str, "list": list}
+USER_ONLY = {"addons"}  # an add-on can't bring in others
+
+# Each table's fields, the ones a new row must have first. Every row also has `on` and
+# `before`. A standard can have numbers of its own besides these.
+REQUIRED = {
+    "standards": {"text": str},
+    "statuses": {"name": str},
+    "card-kinds": {"name": str, "text": str},
+    "categories": {"text": str},
+    "tags": {"text": str},
+}
+OPTIONAL = {
+    "standards": {"skills": list, "statuses": list},
+    "statuses": {"text": str, "comment": str, "gate": str},
+    "card-kinds": {"needs": str, "done": str},
+    "categories": {},
+    "tags": {"computed": bool},
+}
+ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+FIELD = re.compile(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}")  # in a standard's text: {{kept}} or {filled}
+
+Row = dict[str, Any]
+
+
+@dataclass
+class Setting:
+    value: Any
+    type: str
+    description: str
+    owner: str = "default"
+
+
+@dataclass
+class Config:
+    settings: dict[str, Setting] = field(default_factory=dict)
+    tables: dict[str, dict[str, Row]] = field(default_factory=dict)
+    owners: dict[tuple[str, str], str] = field(default_factory=dict)  # who last changed a row
+    sources: dict[tuple[str, str, str], Path] = field(default_factory=dict)  # and each field
+    layers: list[tuple[str, Path]] = field(default_factory=list)  # add-ons, then the user
+    addons: dict[str, Path | None] = field(default_factory=dict)  # None: off, or not known
+    problems: list[str] = field(default_factory=list)
+    waiting: list[str] = field(default_factory=list)  # for an add-on, or else typos
+    addons_unknown: bool = False  # the list has a mistake, or couldn't be checked
+    addons_checked: bool = True
+
+    @property
+    def missing_addons(self) -> bool:
+        return self.addons_unknown or None in self.addons.values()
+
+    def rows(self, table: str) -> dict[str, Row]:
+        """The table's rows that are on, in order."""
+        return {row_id: row for row_id, row in self.tables[table].items() if row["on"]}
+
+    def standards(self, skill: str = "") -> list[str]:
+        """The text of the standards that are on for `skill`, or of all that are on. One
+        about statuses that aren't there is left out."""
+        return [
+            self.standard_text(row)
+            for row in self.rows("standards").values()
+            if (not skill or not row.get("skills") or skill in row["skills"])
+            and not self.lacks_status(row)
+        ]
+
+    def standard_text(self, row: Row) -> str:
+        def fill(match: re.Match[str]) -> str:
+            kept, name = match.groups()
+            if kept:
+                return f"{{{kept}}}"
+            value = self.status_names(row) if name == "statuses" else row.get(name)
+            return match[0] if value in (None, "") else str(value)
+
+        return FIELD.sub(fill, row["text"])
+
+    def status_names(self, row: Row) -> str:
+        """The standard's statuses that are on, as "In Progress or Review"."""
+        on = self.rows("statuses")
+        names = [on[status]["name"] for status in row.get("statuses", []) if status in on]
+        return " or ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
+
+    def lacks_status(self, row: Row) -> bool:
+        uses = "statuses" in row and "statuses" in fields_used(row["text"])
+        return uses and not self.status_names(row)
+
+    def unknown(self, message: str) -> None:
+        """Something is named that isn't there: a mistake, unless an add-on isn't either."""
+        (self.waiting if self.missing_addons else self.problems).append(message)
+
+
+def load(found: dict[str, Path] | None = None) -> Config:
+    """`found` is the add-ons to use, by id, for tests; normally the user's settings list
+    them and Claude Code says which are on."""
+    config = Config()
+    defaults = paths.PLUGIN_ROOT / "config"
+    for name, about in parse(defaults / "settings.toml", config.problems).items():
+        config.settings[name] = Setting(about["default"], about["type"], about["description"])
+
+    user = paths.data_folder()
+    if user is None and os.environ.get("WORKLOG_HOME"):
+        config.problems.append(f"couldn't read the data folder ({paths.data_folder_problem()})")
+        config.addons_unknown = True
+    mine, names, mistakes = user_settings(user)
+    config.problems += mistakes
+    config.addons_unknown |= bool(mistakes) or not fits(mine.get("addons", []), list)
+    if found is None:
+        try:
+            found = addons.for_session(names)
+        except addons.AddonError as error:
+            config.problems.append(f"couldn't check add-ons: {error}")
+            config.addons_unknown, config.addons_checked = True, False
+            found = {}
+    config.addons = {name: found.get(name) for name in names}
+
+    skills = set(SKILLS)
+    plugins = [addon.split("@")[0] for addon in found]
+    for addon, root in found.items():
+        plugin = addon.split("@")[0]
+        owner = f"the {plugin if plugins.count(plugin) == 1 else addon} add-on"
+        unreadable: list[str] = []
+        theirs = files.names(root / "skills", unreadable)
+        if not theirs | files.names(root / "worklog", unreadable) and not unreadable:
+            config.problems.append(f"{owner} has nothing in worklog/ or skills/ in {root}")
+        config.problems += unreadable
+        config.layers.append((owner, root / "worklog"))
+        skills |= theirs
+    if user:
+        config.layers.append(("the user", user))
+
+    for table in REQUIRED:
+        config.tables[table] = {}
+    change_tables(config, "default", defaults)
+    for owner, folder in config.layers:
+        is_user = owner == "the user"
+        values = mine if is_user else parse(folder / "settings.toml", config.problems)
+        change_settings(config, owner, folder / "settings.toml", values)
+        change_tables(config, owner, folder)
+    check_standards(config, skills)
+    config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
+    return config
+
+
+def user_settings(folder: Path | None) -> tuple[dict[str, Any], list[str], list[str]]:
+    """The user's settings.toml, the add-ons it lists, each once, and any mistake that
+    leaves that list in doubt."""
+    problems: list[str] = []
+    if not folder:
+        return {}, [], problems
+    path = folder / "settings.toml"
+    values = parse(path, problems)
+    listed = values.get("addons", [])
+    names = []
+    for name in dict.fromkeys(listed) if fits(listed, list) else []:
+        if addons.is_id(name):
+            names.append(name)
+        else:
+            problems.append(f"{path}: the add-on {name!r} has to be written plugin@marketplace")
+    return values, names, problems
+
+
+def parse(path: Path, problems: list[str]) -> dict[str, Any]:
+    try:
+        return tomllib.loads(files.read(path, problems))
+    except tomllib.TOMLDecodeError as error:
+        problems.append(f"couldn't read {path} ({error})")
+        return {}
+
+
+def fits(value: Any, kind: type) -> bool:
+    """Whether the value is of that type. A bool isn't a number, and lists hold text."""
+    if kind is list:
+        return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    return type(value) is kind
+
+
+def named(kind: type) -> str:
+    return {bool: "true or false", int: "a whole number", str: "text", list: "a list of text"}[kind]
+
+
+def change_settings(config: Config, owner: str, path: Path, values: dict[str, Any]) -> None:
+    for name, value in values.items():
+        setting = config.settings.get(name)
+        if not setting:
+            hint = f" (a table's rows go in tables/{name}.toml)" if name in REQUIRED else ""
+            config.problems.append(f"{path}: there's no setting called {name}{hint}")
+        elif name in USER_ONLY and owner != "the user":
+            config.problems.append(f"{path}: only the user can set {name}")
+        elif not fits(value, TYPES[setting.type]):
+            config.problems.append(f"{path}: {name} has to be {named(TYPES[setting.type])}")
+        else:
+            setting.value, setting.owner = value, owner
+
+
+def change_tables(config: Config, owner: str, folder: Path) -> None:
+    for name in sorted(files.names(folder, config.problems) & {f"{t}.toml" for t in REQUIRED}):
+        config.problems.append(f"{folder / name} isn't used there; move it into tables/")
+    there = files.names(folder / "tables", config.problems)
+    for name in sorted(there - {f"{table}.toml" for table in REQUIRED}):
+        if name.endswith(".toml"):
+            path = folder / "tables" / name
+            config.problems.append(f"{path}: there's no table called {name[:-5]}")
+    for table in REQUIRED:
+        path = folder / "tables" / f"{table}.toml"
+        if path.name in there:
+            change_rows(config, owner, path, table, parse(path, config.problems))
+
+
+def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[str, Any]) -> None:
+    current = config.tables[table]
+    allowed = {"on": bool, "before": str, **REQUIRED[table], **OPTIONAL[table]}
+    moves = {}
+    for row_id, changes in rows.items():
+        where = f"{path}: {row_id}"
+        if not ROW_ID.fullmatch(row_id) or not isinstance(changes, dict):
+            config.problems.append(
+                f"{where} isn't a row; a row starts with [its-id], in lowercase with hyphens"
+            )
+            continue
+        old = current.get(row_id, {})
+        missing = [name for name in REQUIRED[table] if name not in changes]
+        if not old and missing:
+            config.unknown(
+                f"{where} isn't in the {table} table, and a new row needs {' and '.join(missing)}"
+            )
+            continue
+        kinds = dict(allowed)
+        if table == "standards":  # and the numbers its text uses
+            new_text = changes.get("text")
+            used = fields_used(new_text if isinstance(new_text, str) else old.get("text", ""))
+            kinds.update({name: int for name in used if name not in allowed})
+        good = {}
+        for name, value in changes.items():
+            if name not in kinds and table == "standards" and fits(value, int):
+                config.unknown(f"{where} sets {name}, which its text doesn't use")
+            elif name not in kinds:
+                config.problems.append(f"{where} has no field called {name}")
+            elif not fits(value, kinds[name]):
+                config.problems.append(f"{where}: {name} has to be {named(kinds[name])}")
+            else:
+                good[name] = value
+        if not old and not good.keys() >= REQUIRED[table].keys():
+            continue  # a new row without what it needs, said above
+        if "before" in good:
+            moves[row_id] = good.pop("before")
+        if good:
+            current[row_id] = {"on": True, **old, **good}
+            config.owners[table, row_id] = owner
+            config.sources.update({(table, row_id, name): path for name in good})
+    for row_id in move_rows(config, path, current, moves):
+        config.owners[table, row_id] = owner
+
+
+def move_rows(
+    config: Config, path: Path, current: dict[str, Row], moves: dict[str, str]
+) -> list[str]:
+    """Make one file's moves, and give the rows moved. When a row goes before one that moves
+    too, that one moves first, whichever the file has first."""
+    moved = []
+    waiting = dict(moves)
+    while waiting:
+        ready = [row_id for row_id, before in waiting.items() if before not in waiting]
+        if not ready:
+            config.problems.append(
+                f"{path}: can't place {', '.join(waiting)}: `before` goes in a circle"
+            )
+            break
+        for row_id in ready:
+            before = waiting.pop(row_id)
+            if before not in current:
+                config.unknown(f"{path}: {row_id} can't go before {before}, which isn't there")
+                continue
+            row = current.pop(row_id)
+            order = list(current.items())
+            order.insert(list(current).index(before), (row_id, row))
+            current.clear()
+            current.update(order)
+            moved.append(row_id)
+    return moved
+
+
+def fields_used(text: str) -> set[str]:
+    """The fields a standard's text is filled in with."""
+    return {name for _, name in FIELD.findall(text) if name}
+
+
+def check_standards(config: Config, skills: set[str]) -> None:
+    """What can only be checked once every layer is in."""
+    for row_id, row in config.tables["standards"].items():
+
+        def where(field: str, row_id: str = row_id) -> str:
+            return f"{config.sources['standards', row_id, field]}: {row_id}"
+
+        for name in sorted(fields_used(row["text"]) - row.keys()):
+            config.problems.append(
+                f"{where('text')} uses {{{name}}} in its text but doesn't set {name}"
+                f" (for plain braces, write {{{{{name}}}}})"
+            )
+        for skill in row.get("skills", []):
+            if skill not in skills:
+                config.unknown(f"{where('skills')} names a skill that isn't there: {skill}")
+        unknown = [s for s in row.get("statuses", []) if s not in config.tables["statuses"]]
+        for status in unknown:
+            config.unknown(f"{where('statuses')} names a status that isn't there: {status}")
+        if row["on"] and config.lacks_status(row) and not unknown:
+            config.problems.append(f"{where('statuses')} has no status that's on")

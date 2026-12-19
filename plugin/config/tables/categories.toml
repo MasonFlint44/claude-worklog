@@ -1,0 +1,32 @@
+# Where time goes. The first one that fits is used, so order matters: `work` is broad, and
+# comes after the ones it would otherwise take from.
+
+[meetings]
+text = "A scheduled meeting, preparing for it, or writing up what came out of it. An unscheduled call counts as whatever it's about."
+
+[break]
+text = "Lunch or a break."
+
+[reviews]
+text = "Reviewing another person's work: a PR, other code, or a design."
+
+[process]
+text = "Planning and wrapping up the user's days, and looking after worklog: its setup, settings and data, and changes to it or an add-on that aren't on a card."
+
+[learning]
+text = "Training, reading and trying things out, not for a particular piece of work."
+
+[support]
+text = "Helping with work that's someone else's to get done: a question, a request, a problem."
+
+[admin]
+text = "Paperwork and everyday messages not about a particular piece of work: email, the standup, timesheets, expenses, access requests."
+
+[work]
+text = "Work that's the user's to get done, alone or with others, with a card or not."
+
+[other]
+text = "Known, but fits none of these."
+
+[untracked]
+text = "Unknown."

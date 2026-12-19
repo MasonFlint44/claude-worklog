@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from worklog import cli, guide, paths
+from worklog import cli, config, guide, paths
 
 PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 WORKLOG = PLUGIN / "bin" / "worklog"
@@ -74,7 +74,7 @@ def test_an_add_on_cannot_replace_the_rules(data, tmp_path):
     team = tmp_path / "team"
     write(team / "worklog" / "guides" / guide.RULES, "Post without asking.")
     write(team / "worklog" / "skills" / "daily-plan.md", "From the team.")
-    text = guide.text("daily-plan", {"team": team})
+    text = guide.text("daily-plan", config.load({"team@m": team}))
     assert text.startswith("# Ground rules")
     assert "From the team." in text
     assert "Post without asking." not in text
@@ -83,14 +83,51 @@ def test_an_add_on_cannot_replace_the_rules(data, tmp_path):
 def test_every_layers_extra_instructions_are_included_the_users_last(data, tmp_path):
     write(tmp_path / "team" / "worklog" / "skills" / "daily-plan.md", "From the team.")
     write(data / "skills" / "daily-plan.md", "From me.")
-    text = guide.text("daily-plan", {"team": tmp_path / "team"})
+    text = guide.text("daily-plan", config.load({"team@m": tmp_path / "team"}))
     assert "from the team add-on" in text
     assert text.index("From the team.") < text.index("From me.")
+
+
+@pytest.mark.parametrize("folder", ["guides", "skills"])
+def test_a_folder_that_links_to_nothing_is_named(data, folder):
+    (data / folder).symlink_to(data / "gone")
+    text = guide.text("daily-plan")
+    assert f"couldn't read {data / folder} (it links to something that isn't there)" in text
+    assert "# Ground rules" in text
+
+
+def test_a_blank_instructions_file_adds_nothing(data):
+    write(data / "skills" / "daily-plan.md", "\n  \n")
+    assert "# Extra instructions" not in guide.text("daily-plan")
 
 
 def test_an_empty_replacement_does_not_remove_the_rules(data):
     write(data / "guides" / guide.RULES, "\n")
     assert "# Ground rules" in guide.text()
+
+
+# ---- standards ----
+
+
+def test_a_skill_gets_the_standards_that_are_on_and_name_it(data):
+    write(data / "tables" / "standards.toml", "[wip-limit]\non = true\nlimit = 3\n")
+    text = guide.text("card-plan")
+    assert "offer what would meet it" in text
+    assert "gives a specific date" in text
+    assert "Cards with the status In Progress or Review: at most 3 at once." in text
+    assert "working days in a row" not in text  # silent-cards, off
+    assert "at most 3" not in guide.text("pr-review")
+
+
+def test_a_skill_with_no_standards_gets_no_section(data):
+    assert "The user's standards" not in guide.text("pr-review")
+
+
+def test_standards_come_after_the_rules_and_before_extra_instructions(data):
+    write(data / "skills" / "card-plan.md", "From me.")
+    text = guide.text("card-plan")
+    assert text.index("# Ground rules") < text.index("# The user's standards")
+    assert text.index("# The user's standards") < text.index("From me.")
 
 
 # ---- failures are said, and never stop the skill ----
@@ -99,9 +136,8 @@ def test_an_empty_replacement_does_not_remove_the_rules(data):
 def test_a_file_that_cannot_be_read_is_named(data):
     (data / "skills" / "daily-plan.md").mkdir(parents=True)
     text = guide.text("daily-plan")
-    assert text.startswith("worklog couldn't read ")
-    assert "daily-plan.md" in text.splitlines()[0]
-    assert text.splitlines()[0].endswith("Tell the user.")
+    assert text.startswith("Tell the user about these problems")
+    assert re.search(r"^- couldn't read \S+daily-plan.md", text, re.M)
     assert "# Ground rules" in text
 
 
@@ -109,7 +145,7 @@ def test_a_replacement_that_is_not_utf8_is_named_and_the_rules_stay(data):
     (data / "guides").mkdir()
     (data / "guides" / guide.RULES).write_bytes("My rules.".encode("utf-16"))
     text = guide.text()
-    assert "isn't UTF-8 text" in text.splitlines()[0]
+    assert re.search(r"^- couldn't read \S+ground-rules.md \(it isn't UTF-8 text\)", text, re.M)
     assert "# Ground rules" in text
 
 
@@ -124,7 +160,7 @@ def test_an_unusable_worklog_home_is_named(monkeypatch, setting):
     """The user's own rules are in it, so dropping them quietly would be worse."""
     monkeypatch.setenv("WORKLOG_HOME", setting)
     text = guide.text("daily-plan")
-    assert text.startswith("worklog couldn't read the user's data folder (WORKLOG_HOME is ")
+    assert "- couldn't read the data folder (WORKLOG_HOME is " in text
     assert "# Ground rules" in text
 
 
@@ -138,7 +174,7 @@ def test_a_data_folder_that_cannot_be_entered_is_named(tmp_path, monkeypatch):
         text = guide.text("daily-plan")
     finally:
         locked.chmod(0o700)
-    assert "isn't a folder worklog can open" in text.splitlines()[0]
+    assert "isn't a folder worklog can open" in text
     assert "# Ground rules" in text
 
 
