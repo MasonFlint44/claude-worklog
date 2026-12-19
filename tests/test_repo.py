@@ -41,3 +41,9 @@ def test_plugin_folder_ships_no_repo_tooling():
 
 def test_license_is_mit():
     assert (ROOT / "LICENSE").read_text().startswith("MIT License")
+
+
+def test_the_lock_file_names_only_the_public_package_index():
+    """uv writes whichever index the machine is set up with, and a work one isn't public."""
+    sources = re.findall(r'registry = "([^"]*)"', (ROOT / "uv.lock").read_text())
+    assert set(sources) == {"https://pypi.org/simple"}
