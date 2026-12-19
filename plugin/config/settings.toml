@@ -1,7 +1,14 @@
-# Every setting: its type (bool, int, text or list), default and description. To change
-# one, put `name = value` in settings.toml in the data folder.
+# Every setting: its type (bool, int, text, list or time), default and description; a time
+# can also have the one it must be `before`. To change one, put `name = value` in
+# settings.toml in the data folder.
 
 [addons]
 type = "list"
 default = []
 description = "Add-ons to use, as plugin@marketplace. Only the user can set this."
+
+[day_starts]
+type = "time"
+default = "06:00"
+before = "12:00"
+description = "When a workday starts. Work before this belongs to the day before. Only the user can set this."

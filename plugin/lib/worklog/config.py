@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, files, paths
+from worklog import addons, data, files, paths
 
 # The skills a standard can name, besides those of the add-ons that are on.
 SKILLS = {
@@ -44,8 +44,11 @@ SKILLS = {
     "pr-review",
     "report",
 }
-TYPES = {"bool": bool, "int": int, "text": str, "list": list}
-USER_ONLY = {"addons"}  # an add-on can't bring in others
+TYPES = {"bool": bool, "int": int, "text": str, "list": list, "time": str}
+TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+# An add-on can't bring in others, and the hooks need day_starts on every message, without
+# the wait of looking add-ons up.
+USER_ONLY = {"addons", "day_starts"}
 
 # Each table's fields, the ones a new row must have first. Every row also has `on` and
 # `before`. A standard can have numbers of its own besides these.
@@ -74,7 +77,18 @@ class Setting:
     value: Any
     type: str
     description: str
+    before: str = ""  # for a time: it has to be earlier than this
     owner: str = "default"
+
+    def problem(self, value: Any) -> str:
+        """What the value has to be, when it isn't."""
+        if self.type == "time":
+            early = isinstance(value, str) and (not self.before or value < self.before)
+            if early and TIME.fullmatch(value):
+                return ""
+            limit = f", before {self.before}" if self.before else ""
+            return f'a time in quotes, such as "06:00"{limit}'
+        return "" if fits(value, TYPES[self.type]) else named(TYPES[self.type])
 
 
 @dataclass
@@ -136,15 +150,21 @@ class Config:
 def load(found: dict[str, Path] | None = None) -> Config:
     """`found` is the add-ons to use, by id, for tests; normally the user's settings list
     them and Claude Code says which are on."""
-    config = Config()
     defaults = paths.PLUGIN_ROOT / "config"
-    for name, about in parse(defaults / "settings.toml", config.problems).items():
-        config.settings[name] = Setting(about["default"], about["type"], about["description"])
+    config = Config()
+    config.settings = default_settings(config.problems)
 
     user = paths.data_folder()
-    if user is None and os.environ.get("WORKLOG_HOME"):
+    if user is None and (os.environ.get("WORKLOG_HOME") or paths.not_set_up()):
         config.problems.append(f"couldn't read the data folder ({paths.data_folder_problem()})")
         config.addons_unknown = True
+    if user:
+        try:
+            data.check(user, "settings")
+        except data.DataError as error:
+            config.problems.append(str(error))
+            config.addons_unknown = True
+            user = None
     mine, names, mistakes = user_settings(user)
     config.problems += mistakes
     config.addons_unknown |= bool(mistakes) or not fits(mine.get("addons", []), list)
@@ -183,6 +203,28 @@ def load(found: dict[str, Path] | None = None) -> Config:
     check_standards(config, skills)
     config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
     return config
+
+
+def default_settings(problems: list[str]) -> dict[str, Setting]:
+    found = parse(paths.PLUGIN_ROOT / "config" / "settings.toml", problems)
+    return {
+        name: Setting(
+            about["default"], about["type"], about["description"], about.get("before", "")
+        )
+        for name, about in found.items()
+    }
+
+
+def day_starts(root: Path) -> str:
+    """The setting, read without the rest, for the hooks. A mistake in it gives the default,
+    and `load` reports it."""
+    setting = default_settings([])["day_starts"]
+    try:
+        data.check(root, "settings")
+    except data.DataError:
+        return setting.value
+    value = parse(root / "settings.toml", []).get("day_starts", setting.value)
+    return setting.value if setting.problem(value) else value
 
 
 def user_settings(folder: Path | None) -> tuple[dict[str, Any], list[str], list[str]]:
@@ -230,8 +272,8 @@ def change_settings(config: Config, owner: str, path: Path, values: dict[str, An
             config.problems.append(f"{path}: there's no setting called {name}{hint}")
         elif name in USER_ONLY and owner != "the user":
             config.problems.append(f"{path}: only the user can set {name}")
-        elif not fits(value, TYPES[setting.type]):
-            config.problems.append(f"{path}: {name} has to be {named(TYPES[setting.type])}")
+        elif needed := setting.problem(value):
+            config.problems.append(f"{path}: {name} has to be {needed}")
         else:
             setting.value, setting.owner = value, owner
 

@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Make a data folder for an invented person, for tests and evals.
+
+    scripts/sample_data.py FOLDER [TODAY]
+
+It's written through worklog's own code, so it's always in the current format, and it's the
+same every time for the same TODAY (YYYY-MM-DD). Each pull request that adds a store adds
+to it. Made up for it: the cards EX-12, EX-15 and EX-20, and the folders ~/git/app and
+~/git/site.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
+
+from worklog import clock, data, entries, plans
+
+DAYS = 5  # workdays before today, today included
+APP, SITE = "~/git/app", "~/git/site"
+MORNING, REVIEWS = "sample-morning", "sample-reviews"  # session ids
+
+PLAN = [
+    {"start": "09:30", "end": "09:45", "what": "Team sync", "category": "meetings"},
+    {
+        "start": "10:00",
+        "end": "12:00",
+        "what": "Retry logic",
+        "category": "work",
+        "card": "EX-12",
+        "focus": True,
+    },
+    {"start": "12:00", "end": "12:30", "what": "Lunch", "category": "break"},
+    {"start": "13:00", "end": "14:00", "what": "Review Robin's PR", "category": "reviews"},
+    {
+        "start": "14:00",
+        "end": "16:00",
+        "what": "Export button",
+        "category": "work",
+        "card": "EX-15",
+    },
+]
+
+# time, session, folder, kind and the rest
+LOG = [
+    ("08:50", MORNING, APP, "typed", {}),
+    ("10:02", MORNING, APP, "typed", {"branch": "EX-12-retry"}),
+    ("10:40", MORNING, APP, "typed", {"branch": "EX-12-retry"}),
+    ("11:30", MORNING, APP, "found", {"text": "The retry never waits: its delay is 0."}),
+    ("11:52", MORNING, APP, "typed", {"branch": "EX-12-retry"}),
+    ("13:05", REVIEWS, SITE, "typed", {"branch": "main"}),
+    ("13:40", REVIEWS, SITE, "done", {"text": "Reviewed Robin's PR."}),
+    ("14:10", MORNING, APP, "typed", {"branch": "EX-15-export"}),
+    ("15:45", MORNING, APP, "typed", {"branch": "EX-15-export"}),
+]
+
+
+def workdays(today: date, count: int) -> list[date]:
+    found = []
+    while len(found) < count:
+        if today.weekday() < 5:
+            found.append(today)
+        today -= timedelta(days=1)
+    return found[::-1]
+
+
+def make(root: Path, today: date) -> None:
+    data.create(root)
+    days = workdays(today, DAYS)
+    for number, day in enumerate(days):
+
+        def at(time: str, day: date = day) -> datetime:
+            return clock.at(day, time, "06:00")
+
+        plans.save(root, day, PLAN, now=at("08:55"))
+        for time, session, folder, kind, about in LOG:
+            entries.add(root, session, kind, str(Path(folder).expanduser()), at(time), **about)
+        if number == 2:  # a bug came in at noon, and the review went
+            bug = {"start": "13:00", "end": "14:30", "what": "Login bug", "category": "work"}
+            changes = [{"block": 4, "dropped": True}, {**bug, "card": "EX-20"}]
+            plans.save(root, day, [*changes, {"block": 5, "start": "14:30"}], now=at("12:35"))
+        if number == 3:  # and one night ran past midnight
+            late = str(Path(APP).expanduser())
+            entries.add(root, "sample-late", "typed", late, at("00:20"), branch="EX-20-login")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
+    day = date.fromisoformat(sys.argv[2]) if len(sys.argv) == 3 else clock.now().date()
+    make(Path(sys.argv[1]), day)

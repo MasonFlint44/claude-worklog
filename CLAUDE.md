@@ -16,12 +16,18 @@ separate folder; this repository holds only the process.
   - `plugin/config/` holds the default settings and tables, in the same files an add-on
     (`worklog/`) and the data folder use; `plugin/lib/worklog/config.py` layers them and
     lists each table's fields.
+  - `plugin/lib/worklog/data.py` is the data folder's format: each kind of file's version,
+    where a session may write, and the lock. Versions already released rely on those rules
+    and on `recording.toml`, so they can't change.
   - `plugin/evals/` holds the `claude plugin eval` cases; `claude plugin eval` only reads
     them from inside the plugin.
 - `docs/PLAN.md` is the build plan, one pull request at a time; `docs/design.md` holds
   the settled decisions. Both are canon: a settled decision isn't reopened without the
   author. A change to either goes in its own commit with the reason.
 - `docs/roadmap.md` is what's deliberately left for later.
+
+- `scripts/sample_data.py` makes a data folder for an invented person, for tests and evals.
+  A pull request that adds a store adds to it.
 
 ## Verify before committing
 

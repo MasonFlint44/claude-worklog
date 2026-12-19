@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from worklog import addons, cli, config, paths
+from worklog.data import create
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "plugin" / "config"
@@ -15,7 +16,7 @@ CONFIG = ROOT / "plugin" / "config"
 @pytest.fixture
 def data(tmp_path, monkeypatch):
     folder = tmp_path / "data"
-    folder.mkdir()
+    create(folder)
     monkeypatch.setenv("WORKLOG_HOME", str(folder))
     return folder
 
@@ -323,11 +324,13 @@ def test_the_rest_of_a_row_with_a_mistake_still_counts(data):
     assert "at most 2 at once" in " ".join(loaded.standards())
 
 
-def test_an_add_on_cannot_bring_in_add_ons(team):
-    write(team, "worklog/settings.toml", 'addons = ["other@m"]\n')
+def test_an_add_on_cannot_set_what_is_the_users(team):
+    write(team, "worklog/settings.toml", 'addons = ["other@m"]\nday_starts = "04:00"\n')
     loaded = config.load({"team@m": team})
     assert loaded.settings["addons"].value == []
+    assert loaded.settings["day_starts"].value == "06:00"
     assert "only the user can set addons" in loaded.problems[0]
+    assert "only the user can set day_starts" in loaded.problems[1]
 
 
 # ---- add-ons that aren't there ----

@@ -1,3 +1,3 @@
 #!/bin/sh
 set -eu
-mkdir -p "$HOME/.local/share/worklog"
+python3 "$(dirname "$0")/../../../scripts/sample_data.py" "$HOME/.local/share/worklog"

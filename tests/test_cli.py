@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from worklog import addons, cli, paths
+from worklog.data import create
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"
@@ -47,13 +48,13 @@ def test_no_data_folder_means_none(home):
 
 
 def test_the_default_folder_is_used_when_it_exists(home):
-    paths.DEFAULT.mkdir(parents=True)
+    create(paths.DEFAULT)
     assert paths.data_folder() == paths.DEFAULT
 
 
 def test_worklog_home_wins(home, monkeypatch):
-    paths.DEFAULT.mkdir(parents=True)
-    (home / "elsewhere").mkdir()
+    create(paths.DEFAULT)
+    create(home / "elsewhere")
     monkeypatch.setenv("WORKLOG_HOME", str(home / "elsewhere"))
     assert paths.data_folder() == home / "elsewhere"
 
@@ -69,7 +70,7 @@ def test_worklog_home_wins(home, monkeypatch):
 def test_an_unusable_worklog_home_means_none_not_the_default(home, monkeypatch, setting, problem):
     """A relative path would be a different folder in every project; a missing one is a
     typo or a moved folder. Neither falls back to the default."""
-    paths.DEFAULT.mkdir(parents=True)
+    create(paths.DEFAULT)
     monkeypatch.setenv("WORKLOG_HOME", setting)
     assert paths.data_folder() is None
     assert problem in paths.data_folder_problem()
@@ -82,8 +83,32 @@ def test_no_text_without_a_data_folder(home):
     assert cli.session_text() == ""
 
 
-def test_text_over_its_budget_is_cut_to_fit(home, monkeypatch):
+def test_a_folder_that_is_not_set_up_is_left_alone_and_said(home):
+    """It could be any folder, pointed at by mistake."""
     paths.DEFAULT.mkdir(parents=True)
+    assert paths.data_folder() is None
+    assert "isn't keeping a log" in cli.session_text()
+    assert "has no format.json" in cli.session_text()
+    assert list(paths.DEFAULT.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("file", "text", "said"),
+    [
+        ("format.json", "{", "couldn't read"),
+        ("recording.toml", "on = maybe", "nothing is being recorded"),
+        ("recording.toml", "on = false\nignored = []", "with recording turned off"),
+    ],
+)
+def test_a_log_that_is_not_being_kept_is_said(home, file, text, said):
+    create(paths.DEFAULT)
+    (paths.DEFAULT / file).write_text(text)
+    assert said in cli.session_text()
+    assert "is keeping a work log" not in cli.session_text()
+
+
+def test_text_over_its_budget_is_cut_to_fit(home, monkeypatch):
+    create(paths.DEFAULT)
     monkeypatch.setattr(cli, "SESSION_TEXT_BUDGET", 20)
     assert len(cli.session_text()) == 20
 
@@ -164,7 +189,7 @@ def test_a_plugin_that_cannot_load_still_exits_0_from_a_hook(env, tmp_path):
 
 
 def test_text_names_the_data_folder_and_version(home):
-    paths.DEFAULT.mkdir(parents=True)
+    create(paths.DEFAULT)
     text = cli.session_text()
     assert str(paths.DEFAULT) in text
     assert cli.version() in text
@@ -311,7 +336,7 @@ def listed(fake_claude, home):
     (fake_claude / "plugins.json").write_text(
         json.dumps([{**PLUGINS[0], "installPath": str(team)}, *PLUGINS[1:]])
     )
-    paths.DEFAULT.mkdir(parents=True)
+    create(paths.DEFAULT)
     names = ["team-rules@team-market", "turned-off@team-market"]
     (paths.DEFAULT / "settings.toml").write_text(f"addons = {json.dumps(names)}\n")
     return team
@@ -447,7 +472,7 @@ def test_where_names_what_is_wrong_with_worklog_home(env):
 
 
 def test_where_with_worklog_home(env, home):
-    (home / "log").mkdir()
+    create(home / "log")
     result = run("where", env={**env, "WORKLOG_HOME": str(home / "log")})
     assert (result.returncode, result.stdout.strip()) == (0, str(home / "log"))
 
@@ -458,7 +483,7 @@ def test_session_start_hook_prints_nothing_without_a_data_folder(env):
 
 
 def test_session_start_hook_prints_the_text(env, home):
-    (home / ".local" / "share" / "worklog").mkdir(parents=True)
+    create(home / ".local" / "share" / "worklog")
     result = run("hook", "session-start", env=env, stdin='{"source": "compact"}')
     assert result.returncode == 0
     assert "/.local/share/worklog" in result.stdout
