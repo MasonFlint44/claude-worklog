@@ -86,4 +86,10 @@ fi
 
 # -E and -s keep the user's PYTHON* settings and site-packages out; the script's own
 # folder, lib/, is first on the path, so worklog's package is found there.
+if [ "$guide" = yes ] || [ -n "$hook_name" ]; then
+    # Both always exit 0 once worklog's code is running, so a failure here means a damaged
+    # install: main.py missing or broken.
+    "$python" -E -s "$root/lib/main.py" "$@" && exit 0
+    fail "its code didn't run. Reinstall the plugin."
+fi
 exec "$python" -E -s "$root/lib/main.py" "$@"

@@ -55,7 +55,7 @@ committed: a screenshot can show what no text scan can see.
 - A hook never fails loudly: it runs in every session, and Claude Code shows a failure
   only in verbose mode. Any `worklog hook …` call exits 0 and logs its error to
   `$CLAUDE_PLUGIN_DATA/hook-errors.log` for `doctor`, at every layer: `bin/worklog`
-  (no usable Python), `lib/main.py` (code that can't load), and `run_hook` in `cli.py`.
+  (no usable Python, or code that fails to run), `lib/main.py` (code that can't load), and `run_hook` in `cli.py`.
 - Output from another tool (`claude`, `git`, a connector) is checked for shape, and a
   failure is reported as "couldn't check", never read as an empty answer.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags

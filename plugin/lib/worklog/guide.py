@@ -10,6 +10,7 @@ In an add-on they sit under its worklog/ folder. A file that's empty counts as a
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -21,7 +22,7 @@ RULES = "ground-rules.md"
 
 def text(skill: str = "", addons: dict[str, Path] | None = None) -> str:
     """The guide for `skill`, or the ground rules alone. `addons` is in settings' order.
-    A file that can't be read is named at the top, never skipped silently."""
+    A file or data folder that can't be read is named at the top, never skipped silently."""
     if skill and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", skill):
         raise ValueError(f"{skill!r} isn't a skill name")
     problems: list[str] = []
@@ -29,6 +30,8 @@ def text(skill: str = "", addons: dict[str, Path] | None = None) -> str:
     data = paths.data_folder()
     if data:
         layers.append(("the user", data))
+    elif os.environ.get("WORKLOG_HOME"):
+        problems.append(f"the user's data folder ({paths.data_folder_problem()})")
 
     rules = (paths.PLUGIN_ROOT / "guides" / RULES).read_text(encoding="utf-8").strip()
     extras = []
@@ -46,9 +49,12 @@ def text(skill: str = "", addons: dict[str, Path] | None = None) -> str:
 def read(path: Path, problems: list[str]) -> str:
     """The file's text, "" when there's none."""
     try:
-        return path.read_text(encoding="utf-8", errors="replace").strip()
+        return path.read_text(encoding="utf-8-sig").strip()
     except FileNotFoundError:
         return ""
     except OSError as error:
         problems.append(f"{path} ({error.strerror})")
+        return ""
+    except UnicodeDecodeError:
+        problems.append(f"{path} (it isn't UTF-8 text)")
         return ""

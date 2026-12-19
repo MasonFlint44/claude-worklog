@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -98,6 +99,44 @@ def test_a_file_that_cannot_be_read_is_named(data):
     text = guide.text("daily-plan")
     assert text.startswith("worklog couldn't read ")
     assert "daily-plan.md" in text.splitlines()[0]
+    assert text.splitlines()[0].endswith("Tell the user.")
+    assert "# Ground rules" in text
+
+
+def test_a_replacement_that_is_not_utf8_is_named_and_the_rules_stay(data):
+    (data / "guides").mkdir()
+    (data / "guides" / guide.RULES).write_bytes("My rules.".encode("utf-16"))
+    text = guide.text()
+    assert "isn't UTF-8 text" in text.splitlines()[0]
+    assert "# Ground rules" in text
+
+
+def test_a_byte_order_mark_is_not_a_replacement(data):
+    (data / "guides").mkdir()
+    (data / "guides" / guide.RULES).write_bytes(b"\xef\xbb\xbf\n")
+    assert guide.text().startswith("# Ground rules")
+
+
+@pytest.mark.parametrize("setting", ["relative/path", "/nowhere/worklog"])
+def test_an_unusable_worklog_home_is_named(monkeypatch, setting):
+    """The user's own rules are in it, so dropping them quietly would be worse."""
+    monkeypatch.setenv("WORKLOG_HOME", setting)
+    text = guide.text("daily-plan")
+    assert text.startswith("worklog couldn't read the user's data folder (WORKLOG_HOME is ")
+    assert "# Ground rules" in text
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can enter any folder")
+def test_a_data_folder_that_cannot_be_entered_is_named(tmp_path, monkeypatch):
+    locked = tmp_path / "locked"
+    (locked / "worklog").mkdir(parents=True)
+    monkeypatch.setenv("WORKLOG_HOME", str(locked / "worklog"))
+    locked.chmod(0)
+    try:
+        text = guide.text("daily-plan")
+    finally:
+        locked.chmod(0o700)
+    assert "isn't a folder worklog can open" in text.splitlines()[0]
     assert "# Ground rules" in text
 
 
@@ -140,10 +179,24 @@ def test_code_that_cannot_load_is_said(tmp_path):
     assert "couldn't load the ground rules: SyntaxError" in out
 
 
-def test_the_output_is_utf8_whatever_the_locale():
-    code, out = run("guide", LC_ALL="en_US.ISO-8859-1")
+def test_code_that_is_missing_is_said(tmp_path):
+    copy = tmp_path / "plugin"
+    shutil.copytree(PLUGIN, copy)
+    (copy / "lib" / "main.py").unlink()
+    code, out = run("guide", "daily-plan", command=copy / "bin" / "worklog")
     assert code == 0
-    assert "\u2039needs: what's missing\u203a" in out
+    assert "couldn't load the ground rules: its code didn't run" in out
+
+
+def test_the_output_is_utf8_whatever_the_locale():
+    """Run without the launcher's -E, so Python's own setting can stand in for a locale
+    that may not be installed."""
+    result = subprocess.run(
+        [sys.executable, str(PLUGIN / "lib" / "main.py"), "guide"],
+        capture_output=True,
+        env={"HOME": os.environ["HOME"], "PYTHONIOENCODING": "latin-1"},
+    )
+    assert "\u2039needs: what's missing\u203a" in result.stdout.decode("utf-8")
 
 
 # ---- every skill loads it ----

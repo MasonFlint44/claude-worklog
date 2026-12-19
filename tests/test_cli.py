@@ -53,7 +53,11 @@ def test_worklog_home_wins(home, monkeypatch):
 
 @pytest.mark.parametrize(
     ("setting", "problem"),
-    [("log", "isn't a full path"), ("/nowhere/worklog", "isn't a folder")],
+    [
+        ("log", "isn't a full path"),
+        ("~no-such-user/worklog", "isn't a full path"),
+        ("/nowhere/worklog", "isn't a folder"),
+    ],
 )
 def test_an_unusable_worklog_home_means_none_not_the_default(home, monkeypatch, setting, problem):
     """A relative path would be a different folder in every project; a missing one is a
@@ -101,6 +105,21 @@ def test_an_unknown_hook_exits_0_and_logs(env, tmp_path):
     result = run("hook", "no-such-hook", env={**env, "CLAUDE_PLUGIN_DATA": str(data)})
     assert (result.returncode, result.stdout) == (0, "")
     assert "no hook named 'no-such-hook'" in (data / cli.HOOK_ERRORS).read_text()
+
+
+def test_a_hook_whose_code_is_missing_still_exits_0_and_logs(env, tmp_path):
+    copy = tmp_path / "plugin"
+    shutil.copytree(PLUGIN, copy)
+    (copy / "lib" / "main.py").unlink()
+    result = subprocess.run(
+        [str(copy / "bin" / "worklog"), "hook", "session-start"],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={**env, "CLAUDE_PLUGIN_DATA": str(tmp_path / "state")},
+    )
+    assert (result.returncode, result.stdout) == (0, "")
+    assert "its code didn't run" in (tmp_path / "state" / "hook-errors.log").read_text()
 
 
 def test_the_hook_error_log_starts_over_when_large(home, monkeypatch):
