@@ -4,8 +4,8 @@
 
 - The ground rules every skill will load, through `worklog guide <skill>`: draft and post
   only when asked, never make up a value or a time, and the like.
-- `guides/ground-rules.md` in the data folder or an add-on replaces them, and
-  `skills/<skill>.md` adds instructions to one skill.
+- In the data folder, `guides/ground-rules.md` replaces them, and `skills/<skill>.md` adds
+  instructions to one skill.
 
 ## 0.0.2 — 2026-12-17
 
