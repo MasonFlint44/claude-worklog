@@ -54,7 +54,8 @@ happens outside this repository, and none of its data comes here.
    failed or "couldn't check" result is never read as clean or worked around; read the
    calendar as needed but keep little of it, with a private event just "busy"; the
    user's settings, standards and instruction files change only on a yes. Plus per-skill
-   extra-instructions files and replacing a guide.
+   extra-instructions files, from the user or an add-on, and replacing the rules, which
+   only the user can do.
 4. **Config and tables.** TOML in layers (defaults → add-ons → user); settings with
    type, default and description, and "why" and "since" on user changes; tables with
    stable row ids (add, change, turn off); categories, tags and standards (core ships a
@@ -63,7 +64,7 @@ happens outside this repository, and none of its data comes here.
    gates, forward-only moves, which statuses count toward WIP), simple by default (To
    Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
    Tracking); add-ons listed in settings, found through `claude plugin list` (PR 2) at
-   session start, their guide files passed to `worklog guide`; everything compiled into
+   session start, their skill instructions passed to `worklog guide`; everything compiled into
    one JSON cache that hooks read; `worklog settings get/list`.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
