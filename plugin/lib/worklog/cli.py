@@ -2,8 +2,10 @@
 
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
-worklog addons NAME...        which of these add-ons are on here, and their folders
-worklog guide [SKILL]         the ground rules, and extra instructions for the skill
+worklog addons                the add-ons in settings, and the folder of each that's on
+worklog settings list         every setting and table row, and who set it
+worklog settings get NAME     one setting, table, row (table.row) or field (table.row.field)
+worklog guide [SKILL]         the ground rules, standards and extra instructions for a skill
 worklog hook session-start    the text Claude gets at session start and after compaction
 """
 
@@ -15,8 +17,9 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Any
 
-from worklog import addons, guide, paths
+from worklog import addons, config, guide, paths
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -42,8 +45,12 @@ def session_text() -> str:
 def hook_session_start() -> None:
     sys.stdin.read()  # the event, unused so far
     text = session_text()
-    if text:
-        print(text)
+    if not text:
+        return
+    print(text)
+    # After the text, so a failed lookup doesn't cost the session its line. Skills look
+    # add-ons up themselves when this leaves no answer.
+    addons.pass_to_session(config.user_settings(paths.data_folder())[1])
 
 
 HOOKS = {"session-start": hook_session_start}
@@ -100,6 +107,74 @@ def run_guide(skill: str) -> int:
     return 0
 
 
+def run_addons() -> int:
+    """Fails when the list has a mistake or couldn't be checked, so that never looks like
+    having no add-ons."""
+    settings = config.load()
+    unknown = "off here, or not installed" if settings.addons_checked else "couldn't check"
+    for name, folder in settings.addons.items():
+        print(f"{name}\t{folder or unknown}")
+    print_problems(settings)
+    return 2 if settings.addons_unknown else 0
+
+
+def show_settings(name: str = "") -> int:
+    """Problems go to stderr, after the values, which are still the ones in use."""
+    settings = config.load()
+    lines = one_setting(settings, name) if name else all_settings(settings)
+    if lines is None:
+        print(f"worklog: {name} isn't there, or isn't set", file=sys.stderr)
+    else:
+        print("\n".join(lines))
+    print_problems(settings)
+    return 1 if lines is None else 0
+
+
+def print_problems(settings: config.Config) -> None:
+    for problem in settings.problems:
+        print(f"worklog: {problem}", file=sys.stderr)
+
+
+def all_settings(settings: config.Config) -> list[str]:
+    lines = ["# Settings"]
+    for name, setting in settings.settings.items():
+        lines.append(f"{name} = {shown(setting.value)}  ({setting.owner}) {setting.description}")
+    for table, rows in settings.tables.items():
+        lines += ["", f"# {table}"]
+        for row_id, row in rows.items():
+            off = "" if row["on"] else "off, "
+            about = settings.standard_text(row) if table == "standards" else row.get("text", "")
+            label = ": ".join(part for part in (row.get("name"), about) if part)
+            lines.append(f"{row_id}  ({off}{settings.owners[table, row_id]}) {label}")
+    off = [name for name, folder in settings.addons.items() if not folder]
+    if off or settings.waiting:
+        lines += ["", "# Not in use: for an add-on that's off or not installed, or a typo"]
+        lines += [*off, *settings.waiting]
+    return lines
+
+
+def one_setting(settings: config.Config, name: str) -> list[str] | None:
+    if name in settings.settings:
+        return [shown(settings.settings[name].value)]
+    table, _, rest = name.partition(".")
+    row_id, _, wanted = rest.partition(".")
+    rows = settings.tables.get(table, {})
+    if wanted:
+        row = rows.get(row_id, {})
+        return [shown(row[wanted])] if wanted in row else None
+    if row_id:
+        rows = {row_id: rows[row_id]} if row_id in rows else {}
+    lines = []
+    for key, row in rows.items():
+        lines += [f"[{key}]", *(f"{field} = {shown(value)}" for field, value in row.items()), ""]
+    return lines[:-1] or None
+
+
+def shown(value: Any) -> str:
+    """As TOML writes it, which for these types is how JSON does."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["hook"]:
         return run_hook(argv[1] if len(argv) > 1 else "unnamed")
@@ -114,14 +189,12 @@ def main(argv: list[str]) -> int:
             print(f"worklog: no data folder: {paths.data_folder_problem()}", file=sys.stderr)
             return 1
         print(folder)
-    elif command == ["addons"]:
-        try:
-            found = addons.found(argv[1:])
-        except addons.AddonError as error:
-            print(f"worklog: couldn't check add-ons: {error}", file=sys.stderr)
-            return 2
-        for name, root in sorted(found.items()):
-            print(f"{name}\t{root}")
+    elif argv == ["addons"]:
+        return run_addons()
+    elif argv == ["settings", "list"]:
+        return show_settings()
+    elif argv[:2] == ["settings", "get"] and len(argv) == 3:
+        return show_settings(argv[2])
     else:
         print(__doc__, file=sys.stderr)
         return 2

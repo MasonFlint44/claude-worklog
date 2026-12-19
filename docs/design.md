@@ -97,29 +97,48 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - A session idle past a limit stops counting; after the day's end a shorter silence
   stops the clock. Work before 6:00 AM belongs to the day before.
 - Categories, chosen by the first rule that fits:
-  1. on the calendar with others → `meetings`
+  1. a scheduled meeting, preparing for it, or writing it up → `meetings`
   2. lunch or a break → `break`
-  3. reviewing someone's PR → `reviews`
-  4. for a card, project or team work the user is part of → `work`
-  5. something someone else needs → `support`
-  6. planning or recording one's own work → `process`
-  7. training, reading, hack days → `learning`
-  8. upkeep of one's own work (standup, email, tickets with no card) → `admin`
+  3. reviewing another person's work (a PR, other code, a design) → `reviews`
+  4. planning and wrapping up the user's days, and looking after worklog → `process`; a
+     change to the plugin or an add-on that's on a card is `work`
+  5. training, reading, trying things out → `learning`
+  6. paperwork and everyday messages (email, the standup, expenses) → `admin`
+  7. work that's the user's to get done, with a card or not → `work`
+  8. helping with work that's someone else's to get done → `support`
   9. known but fitting none of these → `other` (flagged when it grows)
   10. unknown → `untracked`
-- Tags: `focus` (inside a planned focus block), `unplanned` (on no block), `lunch` and
-  `after-hours` are computed; `testing`, `comms` and `incident` are recorded.
+
+  `work` is broad, so it comes after the ones it would otherwise take from. Learning and
+  admin leave it anything that's for a particular piece of work, such as an email about it.
+  Meetings count what they cost, so prep and the write-up are in; acting on what came out is
+  `work`. An unscheduled call counts as whatever it's about: pairing on the user's own card
+  is `work`. Scheduled pairing looks like a meeting, so it's one unless the user says not.
+- Tags: `focus` (an hour or more on one task with no switch, break or meeting: what
+  happened, not what was planned, which the day ledger compares), `unplanned` (on something
+  that wasn't in the day plan), `lunch` and `after-hours` are computed; `testing`, `comms`
+  and `incident` are recorded. `testing` goes by what the time is for: finding out whether
+  a change works counts, even with a script that's kept; building something doesn't, a
+  change's automated tests and the test runs along the way included.
 - Categories and tags are tables, so a team can add one.
 
 ## Configuration
 
 Three kinds, each with stable ids, layered defaults → add-ons → user:
 
-- **Settings:** single values, each with a type, default and description. A user's
-  change keeps a "why" and a "since".
+- **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
   day types, wait types and **standards** (practices with an id, text, on/off, their
-  numbers, and optionally a script check). A row can be added, changed or turned off.
+  numbers, the skills and card statuses they apply to, and optionally a script check). A
+  row can be added, changed, moved or turned off. `worklog guide` gives each skill the
+  standards that are on and apply to it.
+- Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
+  per row. An add-on and the user write only what they change. The reason for a change is
+  a comment, and git has its date.
+- A mistake in a file is reported, and what it would have changed stays as it was. While a
+  listed add-on is off, a name worklog doesn't know may be that add-on's, so it
+  isn't called a mistake; `worklog settings list` shows it.
+- Nothing is cached: reading the files takes under a tenth of a second.
 - **Skills** and the shared **guide** they load: the ground rules. Each skill runs
   `worklog guide <skill>` as it loads, and its output joins the prompt. In the data folder,
   `guides/ground-rules.md` replaces the rules and `skills/<skill>.md` adds to one skill. An
@@ -139,16 +158,19 @@ defaults" option.
 ## Add-ons
 
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
-plugin, depending on worklog. Add-ons are listed by name in the data folder's settings.
-Worklog finds them through `claude plugin list --json`, which gives each plugin's
-current folder and whether it's on for the folder Claude Code runs in, project settings
-included; it's asked only when settings list add-ons, from `$CLAUDE_PROJECT_DIR`, since
-it applies a project's settings only from the project's top folder. A plugin's folder
-changes with every update and old folders stay on disk for a while, so worklog never
-keeps a folder of its own. Plugins loaded with `--plugin-dir` aren't in that list; how
-an add-on is tried out during development is settled with the add-on skeleton. An add-on
-only adds to worklog: removing or turning it off stops its rules from the next session,
-keeps its data, and `doctor` reports it if it's still listed.
+plugin, depending on worklog. Add-ons are listed in the data folder's settings by full
+id, `plugin@marketplace`. Worklog finds them through `claude plugin list --json`, which
+gives each plugin's current folder and whether it's on for the folder Claude Code runs
+in, project settings included; it's asked only when settings list add-ons, from
+`$CLAUDE_PROJECT_DIR`, since it applies a project's settings only from the project's top
+folder. The session-start hook asks, and passes the answer to that session's commands in
+their environment; there's no shared copy, since an add-on can be on in one project and
+off in another. A plugin's folder changes with every update and old folders stay on disk
+for a while, so worklog never keeps a folder of its own. Plugins loaded with
+`--plugin-dir` aren't in that list; how an add-on is tried out during development is
+settled with the add-on skeleton. An add-on only adds to worklog: removing or turning it
+off stops its rules from the next session, keeps its data, and `doctor` reports it if
+it's still listed.
 
 ## Skills
 

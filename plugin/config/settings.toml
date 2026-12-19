@@ -1,0 +1,7 @@
+# Every setting: its type (bool, int, text or list), default and description. To change
+# one, put `name = value` in settings.toml in the data folder.
+
+[addons]
+type = "list"
+default = []
+description = "Add-ons to use, as plugin@marketplace. Only the user can set this."

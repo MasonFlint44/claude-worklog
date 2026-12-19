@@ -42,7 +42,8 @@ happens outside this repository, and none of its data comes here.
      under the 10,000-character cap.
    - The data folder is found in an eval run, where `WORKLOG_HOME` and user settings
      don't exist: the default folder is used.
-   - Add-on discovery works for an installed plugin and a `--plugin-dir` copy.
+   - Add-on discovery works for an installed plugin. A `--plugin-dir` copy isn't in
+     `claude plugin list`; that's settled with the add-on skeleton.
 3. **Shared guide and customization.** The ground rules every skill loads: draft, and
    write nothing others would see unless the user asks, then read the write back; drafts
    don't mention worklog or private notes; never make up a value (a missing one is a
@@ -56,18 +57,19 @@ happens outside this repository, and none of its data comes here.
    (PR 4). Plus per-skill extra-instructions files, from the user or an add-on, and
    replacing the rules, which only the user can do.
 4. **Config and tables.** TOML in layers (defaults → add-ons → user); settings with
-   type, default and description, and "why" and "since" on user changes; tables with
-   stable row ids (add, change, turn off); categories, tags and standards (core ships a
-   few: a date in every "when" answer, on; a silent-card limit in working days, off; a
-   WIP limit, off); the card workflow (statuses, the comment on entering each, optional
-   gates, forward-only moves, which statuses count toward WIP), simple by default (To
-   Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
-   Tracking); add-ons listed in settings, found through `claude plugin list` (PR 2) at
-   session start, their skill instructions passed to `worklog guide`; everything
-   compiled into one JSON cache that hooks read; `worklog settings get/list`. How a
-   skill is given the standards that are on, with the line that goes with them: when a
-   request would break one, say so plainly and offer what would meet it; the user
-   decides.
+   type, default and description; tables with stable row ids (add, change, turn off);
+   categories, tags and standards (core ships a few: a date in every "when" answer, on;
+   a silent-card limit in working days, off; a WIP limit, off; cards only move forward,
+   off), each naming the skills and, where it matters, the card statuses it covers; the
+   card workflow (statuses, the comment on entering each, optional gates), simple by
+   default (To Do, In Progress, Blocked, Review, Done); card kinds (Feature, Bug fix, Ops,
+   Maintenance, Investigation, Tracking); add-ons
+   listed in settings, found through `claude plugin list` (PR 2) at session start, their
+   skill instructions passed to `worklog guide`; `worklog settings get/list`. No cache:
+   reading the files is fast enough, and one shared copy would be wrong where an add-on
+   is on in one project and off in another. `worklog guide` gives a skill the standards
+   that are on and apply to it, with the line that goes with them: when a request would
+   break one, say so plainly and offer what would meet it; the user decides.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
    running record (day plans with their block format, wraps, preps, briefs, drafts);
@@ -105,10 +107,11 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 2: Recording
 
-12. **Message hook.** In shell with `jq`: time, session, folder, branch and kind (typed,
-    task, agent); skips ignored folders; does nothing without a data folder; errors
-    to a file; the recording switch. A Stop hook records when Claude finished. Shell
-    tests for every kind of prompt, a scheduled one included, and a timing test.
+12. **Message hook.** In shell with `jq`, or in Python, which can read the settings
+    itself: time, session, folder, branch and kind (typed, task, agent); skips ignored
+    folders; does nothing without a data folder; errors to a file; the recording switch.
+    A Stop hook records when Claude finished. Shell tests for every kind of prompt, a
+    scheduled one included, and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
     and plugin tool names. Fixtures are captured, cleaned hook payloads.
@@ -122,8 +125,9 @@ happens outside this repository, and none of its data comes here.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
-    untracked, tag totals, after-hours, focus planned and done, a `reconstructed` flag
-    and a short note.
+    untracked, tag totals, after-hours, focus planned and done (how long without a switch
+    counts as focus is a setting, an hour by default), a `reconstructed` flag and a short
+    note.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
