@@ -46,9 +46,7 @@ SKILLS = {
 }
 TYPES = {"bool": bool, "int": int, "text": str, "list": list, "time": str}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
-# An add-on can't bring in others, and the hooks need day_starts on every message, without
-# the wait of looking add-ons up.
-USER_ONLY = {"addons", "day_starts"}
+USER_ONLY = {"addons"}  # an add-on can't bring in others
 
 # Each table's fields, the ones a new row must have first. Every row also has `on` and
 # `before`. A standard can have numbers of its own besides these.
@@ -213,18 +211,6 @@ def default_settings(problems: list[str]) -> dict[str, Setting]:
         )
         for name, about in found.items()
     }
-
-
-def day_starts(root: Path) -> str:
-    """The setting, read without the rest, for the hooks. A mistake in it gives the default,
-    and `load` reports it."""
-    setting = default_settings([])["day_starts"]
-    try:
-        data.check(root, "settings")
-    except data.DataError:
-        return setting.value
-    value = parse(root / "settings.toml", []).get("day_starts", setting.value)
-    return setting.value if setting.problem(value) else value
 
 
 def user_settings(folder: Path | None) -> tuple[dict[str, Any], list[str], list[str]]:

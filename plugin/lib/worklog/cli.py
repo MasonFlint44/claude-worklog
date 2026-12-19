@@ -119,6 +119,13 @@ def run_guide(skill: str) -> int:
     return 0
 
 
+def today() -> date:
+    """The workday it is now."""
+    settings = config.load()
+    print_problems(settings)
+    return clock.workday(clock.now(), settings.settings["day_starts"].value)
+
+
 def show_plan(day: str = "") -> int:
     """The plan as it stands, as a table, with what changed once the day was going."""
     root = paths.data_folder()
@@ -126,9 +133,7 @@ def show_plan(day: str = "") -> int:
         return no_data_folder()
     problems: list[str] = []
     try:
-        when = (
-            date.fromisoformat(day) if day else clock.workday(clock.now(), config.day_starts(root))
-        )
+        when = date.fromisoformat(day) if day else today()
         plan = plans.read(root, when, problems)
     except (ValueError, data.DataError) as error:
         print(f"worklog: {error}", file=sys.stderr)

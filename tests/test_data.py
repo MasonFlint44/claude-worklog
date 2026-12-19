@@ -75,15 +75,17 @@ def test_an_older_session_adds_entries_in_its_own_folder(root):
     assert [json.loads(line)["time"][11:16] for line in old.read_text().splitlines()] == ["11:00"]
     assert len((root / "entries" / "2026-03-10" / "s1.jsonl").read_text().splitlines()) == 1
     with pytest.raises(data.DataError, match="restart this session"):
-        entries.read(root, DAY, [])
+        entries.read(root, DAY, "06:00", [])
 
 
 def test_only_the_kind_that_changed_is_affected(root):
     update(root, plans=2)
     add(root)
-    assert len(entries.read(root, DAY, [])) == 1
+    assert len(entries.read(root, DAY, "06:00", [])) == 1
     with pytest.raises(data.DataError, match="a newer worklog has updated the plans"):
-        plans.save(root, DAY, sample_data.PLAN, datetime.fromisoformat("2026-03-10T08:00-05:00"))
+        plans.save(
+            root, DAY, sample_data.PLAN, "06:00", datetime.fromisoformat("2026-03-10T08:00-05:00")
+        )
     assert not (root / "plans").exists()
 
 
@@ -97,9 +99,8 @@ def test_a_folder_behind_is_neither_read_nor_written(root, monkeypatch):
 
 def test_an_older_session_does_not_read_newer_settings(root):
     (root / "settings.toml").write_text('day_starts = "04:00"\n')
-    assert config.day_starts(root) == "04:00"
+    assert config.load().settings["day_starts"].value == "04:00"
     update(root, settings=2)
-    assert config.day_starts(root) == "06:00"
     loaded = config.load()
     assert loaded.settings["day_starts"].owner == "default"
     assert "a newer worklog has updated the settings" in loaded.problems[0]
@@ -136,7 +137,7 @@ def test_processes_writing_at_once_lose_nothing(root):
     ]
     assert [process.wait() for process in running] == [0] * 4
     problems = []
-    found = entries.read(root, DAY, problems)
+    found = entries.read(root, DAY, "06:00", problems)
     assert problems == []
     assert len({(entry["n"], entry["by"]) for entry in found}) == 200
 
@@ -158,7 +159,7 @@ def test_the_sample_is_the_same_every_time_and_reads_cleanly(tmp_path, monkeypat
     assert one == two
     problems = []
     for day in sample_data.workdays(date(2026, 3, 13), sample_data.DAYS):
-        assert entries.read(tmp_path / "one", day, problems)
+        assert entries.read(tmp_path / "one", day, sample_data.DAY_STARTS, problems)
         assert plans.read(tmp_path / "one", day, problems).now()
     assert problems == []
     monkeypatch.setenv("WORKLOG_HOME", str(tmp_path / "one"))

@@ -38,7 +38,7 @@ def test_entries_come_back_in_order_from_every_session(root):
     add(root, now=at("10:00"), session="a", branch=None)
     add(root, now=at("10:30", offset="-06:00"), session="a")  # 11:30 here
     problems = []
-    found = entries.read(root, DAY, problems)
+    found = entries.read(root, DAY, "06:00", problems)
     assert [entry["session"] for entry in found] == ["a", "b", "a"]
     assert found[1]["branch"] == "café"
     assert "branch" not in found[0]
@@ -47,25 +47,32 @@ def test_entries_come_back_in_order_from_every_session(root):
 
 def test_no_entries_is_an_empty_day(root):
     problems = []
-    assert entries.read(root, DAY, problems) == []
+    assert entries.read(root, DAY, "06:00", problems) == []
     assert problems == []
 
 
 @pytest.mark.parametrize(
-    ("setting", "time", "day"),
+    ("day_starts", "mine"),
     [
-        (None, "05:59", "2026-03-09"),
-        (None, "06:00", "2026-03-10"),
-        ('"04:30"', "04:30", "2026-03-10"),
-        ('"00:00"', "00:00", "2026-03-10"),
-        ('"late"', "05:59", "2026-03-09"),  # a mistake: the default stays
+        ("06:00", ["06:00", "23:59", "00:30", "05:59"]),
+        ("04:30", ["05:00", "06:00", "23:59", "00:30"]),
+        ("00:00", ["00:10", "05:00", "06:00", "23:59"]),
     ],
 )
-def test_the_day_starts_when_the_setting_says(root, setting, time, day):
-    if setting:
-        (root / "settings.toml").write_text(f"day_starts = {setting}\n")
-    add(root, now=at(time))
-    assert [path.name for path in (root / "entries").iterdir()] == [day]
+def test_a_late_night_belongs_to_the_day_before(root, day_starts, mine):
+    """Worked out on reading, so changing the setting sorts past nights too."""
+    for time in ("00:10", "05:00", "06:00", "23:59"):
+        add(root, now=at(time))
+    for time in ("00:30", "05:59", "07:00"):
+        add(root, now=at(time, "2026-03-11"))
+    found = entries.read(root, DAY, day_starts, [])
+    assert [f"{entry['time']:%H:%M}" for entry in found] == mine
+
+
+def test_recording_needs_no_settings(root):
+    """It runs on every message, where looking add-ons up would take too long."""
+    (root / "settings.toml").write_text("damaged")
+    assert add(root) is True
 
 
 @pytest.mark.parametrize("value", ['"25:00"', '"6:00"', '"12:00"', "6", '"06:00:00"'])
@@ -84,7 +91,7 @@ def test_a_session_id_that_cannot_name_a_file_is_refused(root, session):
 
 def test_a_folder_name_that_is_not_text_is_kept(root):
     add(root, folder=os.fsdecode(b"/work/caf\xe9"))
-    assert os.fsencode(entries.read(root, DAY, [])[0]["folder"]) == b"/work/caf\xe9"
+    assert os.fsencode(entries.read(root, DAY, "06:00", [])[0]["folder"]) == b"/work/caf\xe9"
 
 
 # ---- what never is ----
@@ -176,9 +183,9 @@ def test_a_line_cut_off_by_a_crash_is_skipped_then_cleared(root):
     whole = path.read_text()
     path.write_text(whole + '{"time": "2026-03-10T10:')
     problems = []
-    assert len(entries.read(root, DAY, problems)) == 1
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
     add(root, now=at("10:05"))
-    assert len(entries.read(root, DAY, problems)) == 2
+    assert len(entries.read(root, DAY, "06:00", problems)) == 2
     assert problems == []
     assert path.read_text().startswith(whole + '{"time": "2026-03-10T10:05:00')
 
@@ -188,7 +195,7 @@ def test_a_last_line_with_no_line_end_is_kept(root):
     path = root / "entries" / "2026-03-10" / "s1.jsonl"
     path.write_text(path.read_text().rstrip("\n"))
     add(root, now=at("10:05"))
-    assert len(entries.read(root, DAY, [])) == 2
+    assert len(entries.read(root, DAY, "06:00", [])) == 2
 
 
 @pytest.mark.parametrize(
@@ -200,7 +207,7 @@ def test_any_other_damaged_line_is_said_and_the_rest_kept(root, line):
     path = root / "entries" / "2026-03-10" / "s1.jsonl"
     path.write_text(f"{line}\n\n{path.read_text()}")
     problems = []
-    assert len(entries.read(root, DAY, problems)) == 1
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
     assert problems == [f"couldn't read line 1 of {path}"]
 
 
@@ -210,7 +217,7 @@ def test_a_whole_last_line_with_a_bad_time_is_said(root):
     path = root / "entries" / "2026-03-10" / "s1.jsonl"
     path.write_text(path.read_text() + '{"time": "noon"}')
     problems = []
-    assert len(entries.read(root, DAY, problems)) == 1
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
     assert problems == [f"couldn't read line 2 of {path}"]
 
 
@@ -218,7 +225,7 @@ def test_an_entry_without_a_time_is_said(root):
     path = root / "entries" / "2026-03-10" / "s1.jsonl"
     files.append_lines(path, [{"kind": "typed"}])
     problems = []
-    assert entries.read(root, DAY, problems) == []
+    assert entries.read(root, DAY, "06:00", problems) == []
     assert "has no time" in problems[0]
 
 
@@ -226,5 +233,5 @@ def test_other_files_are_left_alone(root):
     add(root)
     (root / "entries" / "2026-03-10" / "notes.txt").write_text("x")
     problems = []
-    assert len(entries.read(root, DAY, problems)) == 1
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
     assert json.dumps(problems) == "[]"

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
 from worklog import clock, data, entries, plans
 
+DAY_STARTS = "06:00"
 DAYS = 5  # workdays before today, today included
 APP, SITE = "~/git/app", "~/git/site"
 MORNING, REVIEWS = "sample-morning", "sample-reviews"  # session ids
@@ -73,15 +74,17 @@ def make(root: Path, today: date) -> None:
     for number, day in enumerate(days):
 
         def at(time: str, day: date = day) -> datetime:
-            return clock.at(day, time, "06:00")
+            return clock.at(day, time, DAY_STARTS)
 
-        plans.save(root, day, PLAN, now=at("08:55"))
+        plans.save(root, day, PLAN, DAY_STARTS, at("08:55"))
         for time, session, folder, kind, about in LOG:
             entries.add(root, session, kind, str(Path(folder).expanduser()), at(time), **about)
         if number == 2:  # a bug came in at noon, and the review went
             bug = {"start": "13:00", "end": "14:30", "what": "Login bug", "category": "work"}
             changes = [{"block": 4, "dropped": True}, {**bug, "card": "EX-20"}]
-            plans.save(root, day, [*changes, {"block": 5, "start": "14:30"}], now=at("12:35"))
+            plans.save(
+                root, day, [*changes, {"block": 5, "start": "14:30"}], DAY_STARTS, at("12:35")
+            )
         if number == 3:  # and one night ran past midnight
             late = str(Path(APP).expanduser())
             entries.add(root, "sample-late", "typed", late, at("00:20"), branch="EX-20-login")

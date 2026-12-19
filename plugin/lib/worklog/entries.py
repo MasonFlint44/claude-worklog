@@ -1,19 +1,20 @@
 """Entries: the log itself, one line for each message, action or note, as it happens.
 
-    entries/<workday>/<session>.jsonl    {"time": …, "kind": …, "folder": …, …}
+    entries/<date>/<session>.jsonl    {"time": …, "kind": …, "folder": …, …}
 
-Each session has its own file, so sessions never write to the same one. What was typed is
-never kept, only when and where.
+Each session has its own file, so sessions never write to the same one. The date is the
+calendar's, so recording needs no settings; which workday a late night belongs to is worked
+out when it's read. What was typed is never kept, only when and where.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from worklog import clock, config, data, files, recording
+from worklog import clock, data, files, recording
 
 SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")  # it names a file
 
@@ -28,25 +29,26 @@ def add(
     if not recording.load(root).allows(folder):
         return False
     now = now or clock.now()
-    day = clock.workday(now, config.day_starts(root))
     entry = {"time": now.isoformat(timespec="seconds"), "kind": kind, "folder": folder}
     entry.update((name, value) for name, value in about.items() if value is not None)
     with data.locked(root):
         where = data.folder(root, "entries", adding=True)
-        files.append_lines(where / day.isoformat() / f"{session}.jsonl", [entry])
+        files.append_lines(where / now.date().isoformat() / f"{session}.jsonl", [entry])
     return True
 
 
-def read(root: Path, day: date, problems: list[str]) -> list[dict[str, Any]]:
+def read(root: Path, day: date, day_starts: str, problems: list[str]) -> list[dict[str, Any]]:
     """The workday's entries from every session, in order, with `time` as a datetime and the
     `session` each came from."""
-    folder = data.folder(root, "entries") / day.isoformat()
     found = []
-    for name in sorted(files.names(folder, problems)):
-        if name.endswith(".jsonl"):
-            for entry in files.read_lines(folder / name, problems, times=("time",)):
-                if "time" in entry:
-                    found.append({**entry, "session": name.removesuffix(".jsonl")})
-                else:
-                    problems.append(f"an entry in {folder / name} has no time: {entry}")
+    for name in (day.isoformat(), (day + timedelta(days=1)).isoformat()):
+        folder = data.folder(root, "entries") / name
+        for path in sorted(folder / name for name in files.names(folder, problems)):
+            if path.suffix != ".jsonl":
+                continue
+            for entry in files.read_lines(path, problems, times=("time",)):
+                if "time" not in entry:
+                    problems.append(f"an entry in {path} has no time: {entry}")
+                elif clock.workday(entry["time"], day_starts) == day:
+                    found.append({**entry, "session": path.stem})
     return sorted(found, key=lambda entry: entry["time"])

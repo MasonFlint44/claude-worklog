@@ -104,7 +104,11 @@ def read(root: Path, day: date, problems: list[str]) -> Plan:
 
 
 def save(
-    root: Path, day: date, changes: list[dict[str, Any]], now: datetime | None = None
+    root: Path,
+    day: date,
+    changes: list[dict[str, Any]],
+    day_starts: str,
+    now: datetime | None = None,
 ) -> dict[int, Block]:
     """Add blocks to the day's plan, or change them, all or none, and give the plan as it
     then stands.
@@ -113,7 +117,6 @@ def save(
     number, it changes the fields given; with `dropped` as well, it takes the block out of
     what's left of the day. None clears a field."""
     now = now or clock.now()
-    day_starts = config.day_starts(root)
     with data.locked(root):
         problems: list[str] = []
         plan = read(root, day, problems)

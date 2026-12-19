@@ -11,4 +11,4 @@ description = "Add-ons to use, as plugin@marketplace. Only the user can set this
 type = "time"
 default = "06:00"
 before = "12:00"
-description = "When a workday starts. Work before this belongs to the day before. Only the user can set this."
+description = "When a workday starts. Work before this belongs to the day before."

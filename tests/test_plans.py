@@ -25,7 +25,7 @@ def block(start, end, what="Work", **more):
 
 
 def save(root, now, *changes):
-    return plans.save(root, DAY, list(changes), at(now))
+    return plans.save(root, DAY, list(changes), "06:00", at(now))
 
 
 def read(root):
