@@ -97,10 +97,10 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - A session idle past a limit stops counting; after the day's end a shorter silence
   stops the clock. Work before 6:00 AM belongs to the day before.
 - Categories, chosen by the first rule that fits:
-  1. a meeting or call with others → `meetings`
+  1. a scheduled meeting, preparing for it, or writing it up → `meetings`
   2. lunch or a break → `break`
-  3. reviewing someone else's work (a PR, other code, a design) → `reviews`
-  4. planning and recording the user's days, and looking after worklog → `process`; a
+  3. reviewing another person's work (a PR, other code, a design) → `reviews`
+  4. planning and wrapping up the user's days, and looking after worklog → `process`; a
      change to the plugin or an add-on that's on a card is `work`
   5. training, reading, trying things out → `learning`
   6. paperwork and everyday messages (email, the standup, expenses) → `admin`
@@ -111,12 +111,15 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 
   `work` is broad, so it comes after the ones it would otherwise take from. Learning and
   admin leave it anything that's for a particular piece of work, such as an email about it.
+  Meetings count what they cost, so prep and the write-up are in; acting on what came out is
+  `work`. An unscheduled call counts as whatever it's about: pairing on the user's own card
+  is `work`. Scheduled pairing looks like a meeting, so it's one unless the user says not.
 - Tags: `focus` (an hour or more on one task with no switch, break or meeting: what
   happened, not what was planned, which the day ledger compares), `unplanned` (on something
   that wasn't in the day plan), `lunch` and `after-hours` are computed; `testing`, `comms`
   and `incident` are recorded. `testing` goes by what the time is for: finding out whether
   a change works counts, even with a script that's kept; building something doesn't, a
-  change's automated tests included.
+  change's automated tests and the test runs along the way included.
 - Categories and tags are tables, so a team can add one.
 
 ## Configuration
@@ -133,7 +136,7 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
   per row. An add-on and the user write only what they change. The reason for a change is
   a comment, and git has its date.
 - A mistake in a file is reported, and what it would have changed stays as it was. While a
-  listed add-on is off, a row or skill worklog doesn't know may be that add-on's, so it
+  listed add-on is off, a name worklog doesn't know may be that add-on's, so it
   isn't called a mistake; `worklog settings list` shows it.
 - Nothing is cached: reading the files takes under a tenth of a second.
 - **Skills** and the shared **guide** they load: the ground rules. Each skill runs
