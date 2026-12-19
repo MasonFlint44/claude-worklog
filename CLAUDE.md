@@ -55,7 +55,8 @@ committed: a screenshot can show what no text scan can see.
 - A hook never fails loudly: it runs in every session, and Claude Code shows a failure
   only in verbose mode. Any `worklog hook …` call exits 0 and logs its error to
   `$CLAUDE_PLUGIN_DATA/hook-errors.log` for `doctor`, at every layer: `bin/worklog`
-  (no usable Python, or code that fails to run), `lib/main.py` (code that can't load), and `run_hook` in `cli.py`.
+  (no usable Python, or code that fails to run), `lib/main.py` (code that can't load),
+  and `run_hook` in `cli.py`.
 - Output from another tool (`claude`, `git`, a connector) is checked for shape, and a
   failure is reported as "couldn't check", never read as an empty answer.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags
@@ -70,7 +71,8 @@ committed: a screenshot can show what no text scan can see.
   scripts. No emphasis, no rules added for a single incident.
 - Every skill loads the ground rules (`plugin/guides/ground-rules.md`), with these three,
   which `tests/test_guide.py` checks. Without the first, the skill is blocked outside auto
-  mode; the last is for users who have load-time commands turned off.
+  mode; the last is for users who have load-time commands turned off. A rule only some
+  skills need goes in those skills, not here.
   - in the frontmatter, `allowed-tools` with
     `Bash("${CLAUDE_PLUGIN_ROOT}/bin/worklog" guide <skill>), Bash(worklog guide <skill>)`
   - on its own line: ``!`"${CLAUDE_PLUGIN_ROOT}/bin/worklog" guide <skill>` ``

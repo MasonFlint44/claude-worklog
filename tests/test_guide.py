@@ -41,8 +41,8 @@ def test_the_ground_rules_come_with_the_time_they_loaded(data):
 
 
 def test_the_ground_rules_stay_short():
-    """Every skill loads them."""
-    assert len((PLUGIN / "guides" / "ground-rules.md").read_text(encoding="utf-8")) < 4_000
+    """Every skill loads them, so a rule only some skills need goes in those skills."""
+    assert len((PLUGIN / "guides" / "ground-rules.md").read_text(encoding="utf-8")) < 2_500
 
 
 def test_no_data_folder_still_gives_the_ground_rules(monkeypatch, tmp_path):
