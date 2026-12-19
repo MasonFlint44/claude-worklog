@@ -1,11 +1,13 @@
 """The text every skill loads first: the ground rules, and extra instructions for the skill.
 
-Each piece is a Markdown file, looked for in the plugin, each add-on and the data folder:
+Both can be customized with Markdown files; one that's empty counts as absent:
 
-    guides/ground-rules.md    replaces the ground rules; the last layer that has one wins
-    skills/<skill>.md         adds to one skill; every layer's is included
+    guides/ground-rules.md    in the data folder, replaces the ground rules
+    skills/<skill>.md         in the data folder, adds to one skill
+    worklog/skills/<skill>.md in an add-on, adds to one skill, before the user's
 
-In an add-on they sit under its worklog/ folder. A file that's empty counts as absent.
+An add-on can't replace the ground rules: what's posted in the user's name is theirs to
+decide. A team's conventions are standards, which the user can see and turn off.
 """
 
 from __future__ import annotations
@@ -26,17 +28,17 @@ def text(skill: str = "", addons: dict[str, Path] | None = None) -> str:
     if skill and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", skill):
         raise ValueError(f"{skill!r} isn't a skill name")
     problems: list[str] = []
+    rules = (paths.PLUGIN_ROOT / "guides" / RULES).read_text(encoding="utf-8").strip()
     layers = [(f"the {name} add-on", root / "worklog") for name, root in (addons or {}).items()]
     data = paths.data_folder()
     if data:
+        rules = read(data / "guides" / RULES, problems) or rules
         layers.append(("the user", data))
     elif os.environ.get("WORKLOG_HOME"):
         problems.append(f"the user's data folder ({paths.data_folder_problem()})")
 
-    rules = (paths.PLUGIN_ROOT / "guides" / RULES).read_text(encoding="utf-8").strip()
     extras = []
     for owner, folder in layers:
-        rules = read(folder / "guides" / RULES, problems) or rules
         extra = read(folder / "skills" / f"{skill}.md", problems) if skill else ""
         if extra:
             extras.append(f"# Extra instructions for {skill}, from {owner}\n\n{extra}")
