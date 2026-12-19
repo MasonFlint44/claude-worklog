@@ -20,7 +20,14 @@ WORKLOG = PLUGIN / "bin" / "worklog"
 def home(tmp_path, monkeypatch):
     """An empty home, with none of the variables worklog reads."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    for name in ("WORKLOG_HOME", "WORKLOG_PYTHON", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_DATA"):
+    for name in (
+        "WORKLOG_HOME",
+        "WORKLOG_PYTHON",
+        "CLAUDE_PROJECT_DIR",
+        "CLAUDE_PLUGIN_DATA",
+        "CLAUDE_ENV_FILE",
+        "WORKLOG_ADDONS",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(paths, "DEFAULT", tmp_path / ".local" / "share" / "worklog")
     return tmp_path
@@ -193,14 +200,14 @@ def fake_claude(tmp_path, monkeypatch):
 
 
 def test_enabled_add_ons_are_found_with_their_folders(fake_claude):
-    found = addons.found(["team-rules", "turned-off", "not-installed"])
-    assert found == {"team-rules": Path("/cache/team-rules/1.2.0")}
+    found = addons.found(["team-rules@team-market", "turned-off@team-market", "not@installed"])
+    assert found == {"team-rules@team-market": Path("/cache/team-rules/1.2.0")}
 
 
 def test_claude_is_asked_in_the_project_folder(fake_claude, tmp_path):
     project = tmp_path / "project"
     project.mkdir()
-    addons.found(["team-rules"], cwd=project)
+    addons.found(["team-rules@team-market"], cwd=project)
     assert (tmp_path / "claude-ran-in").read_text().strip() == str(project)
 
 
@@ -215,7 +222,7 @@ def test_claude_is_asked_in_claude_project_dir_when_set(fake_claude, tmp_path, m
     (project / "sub").mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
     monkeypatch.chdir(project / "sub")
-    addons.found(["team-rules"])
+    addons.found(["team-rules@team-market"])
     assert (tmp_path / "claude-ran-in").read_text().strip() == str(project)
 
 
@@ -231,7 +238,7 @@ def test_claude_is_asked_in_claude_project_dir_when_set(fake_claude, tmp_path, m
 def test_bad_output_is_an_error_not_an_empty_list(fake_claude, tmp_path, output, error):
     (tmp_path / "plugins.json").write_text(output)
     with pytest.raises(addons.AddonError, match=error):
-        addons.found(["team-rules"])
+        addons.found(["team-rules@team-market"])
 
 
 @pytest.mark.parametrize(
@@ -248,32 +255,34 @@ def test_an_entry_missing_a_field_is_an_error_not_an_add_on_turned_off(
 ):
     (tmp_path / "plugins.json").write_text(json.dumps([entry]))
     with pytest.raises(addons.AddonError):
-        addons.found(["team-rules"])
+        addons.found(["team-rules@team-market"])
 
 
 def test_built_in_plugins_have_no_folder_and_are_skipped(fake_claude, tmp_path):
     entries = [*PLUGINS, {"id": "agents-md@builtin", "enabled": True}]
     (tmp_path / "plugins.json").write_text(json.dumps(entries))
-    assert addons.found(["team-rules"]) == {"team-rules": Path("/cache/team-rules/1.2.0")}
+    assert addons.found(["team-rules@team-market"]) == {
+        "team-rules@team-market": Path("/cache/team-rules/1.2.0")
+    }
 
 
 def test_output_that_is_not_utf8_is_still_read(fake_claude, tmp_path):
     listing = json.dumps(PLUGINS).encode().replace(b"team-market", b"team-m\xffrket")
     (tmp_path / "plugins.json").write_bytes(listing)
-    assert "team-rules" in addons.found(["team-rules"])
+    assert "team-rules@team-m\ufffdrket" in addons.found(["team-rules@team-m\ufffdrket"])
 
 
 def test_claude_failing_is_an_error(fake_claude, tmp_path):
     (tmp_path / "claude-bin" / "claude").write_text("#!/bin/sh\necho 'not logged in' >&2\nexit 3\n")
     with pytest.raises(addons.AddonError, match="failed: not logged in"):
-        addons.found(["team-rules"])
+        addons.found(["team-rules@team-market"])
 
 
 def test_claude_hanging_is_an_error(fake_claude, tmp_path, monkeypatch):
     (tmp_path / "claude-bin" / "claude").write_text("#!/bin/sh\nexec sleep 5\n")
     monkeypatch.setattr(addons, "TIMEOUT", 0.5)
     with pytest.raises(addons.AddonError, match="took over"):
-        addons.found(["team-rules"])
+        addons.found(["team-rules@team-market"])
 
 
 def test_the_timeout_is_well_under_the_hooks():
@@ -285,19 +294,91 @@ def test_the_timeout_is_well_under_the_hooks():
 def test_no_claude_command_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(addons.AddonError, match="isn't on PATH"):
+        addons.found(["team-rules@team-market"])
+
+
+def test_a_name_without_its_marketplace_is_an_error(fake_claude):
+    with pytest.raises(addons.AddonError, match="isn't plugin@marketplace"):
         addons.found(["team-rules"])
 
 
-def test_the_addons_command(fake_claude, env):
-    result = run("addons", "team-rules", "turned-off", env={**env, "PATH": os.environ["PATH"]})
-    assert (result.returncode, result.stdout) == (0, "team-rules\t/cache/team-rules/1.2.0\n")
+def test_two_marketplaces_can_have_the_same_plugin_name(fake_claude, tmp_path):
+    other = {"id": "team-rules@other", "enabled": True, "installPath": "/cache/other"}
+    (tmp_path / "plugins.json").write_text(json.dumps([*PLUGINS, other]))
+    assert addons.found(["team-rules@other"]) == {"team-rules@other": Path("/cache/other")}
 
 
-def test_the_addons_command_says_when_it_could_not_check(fake_claude, env):
+@pytest.fixture
+def listed(fake_claude, home):
+    """Settings that list an add-on that's on, in a real folder, and one that's off."""
+    team = fake_claude / "it's a team"  # a quote and spaces, for the shell
+    team.mkdir()
+    (fake_claude / "plugins.json").write_text(
+        json.dumps([{**PLUGINS[0], "installPath": str(team)}, *PLUGINS[1:]])
+    )
+    paths.DEFAULT.mkdir(parents=True)
+    names = ["team-rules@team-market", "turned-off@team-market"]
+    (paths.DEFAULT / "settings.toml").write_text(f"addons = {json.dumps(names)}\n")
+    return team
+
+
+def test_the_addons_command(listed, env):
+    result = run("addons", env={**env, "PATH": os.environ["PATH"]})
+    assert result.stdout.splitlines() == [
+        f"team-rules@team-market\t{listed}",
+        "turned-off@team-market\toff here, or not installed",
+    ]
+
+
+def test_the_addons_command_says_when_it_could_not_check(listed, fake_claude, env):
     (fake_claude / "plugins.json").write_text("not json")
-    result = run("addons", "team-rules", env={**env, "PATH": os.environ["PATH"]})
+    result = run("addons", env={**env, "PATH": os.environ["PATH"]})
     assert result.returncode == 2
     assert "couldn't check add-ons" in result.stderr
+
+
+def test_session_start_passes_the_add_ons_to_the_sessions_commands(listed, fake_claude, env):
+    env_file = fake_claude / "env file"
+    env = {**env, "PATH": os.environ["PATH"], "CLAUDE_ENV_FILE": str(env_file)}
+    assert "keeping a work log" in run("hook", "session-start", env=env, stdin="{}").stdout
+    (fake_claude / "claude-ran-in").unlink()
+    result = subprocess.run(
+        ["sh", "-c", f'. "{env_file}"; "{WORKLOG}" addons'],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert f"team-rules@team-market\t{listed}\n" in result.stdout
+    assert not (fake_claude / "claude-ran-in").exists(), "claude was asked again"
+
+
+@pytest.mark.parametrize(
+    "passed",
+    [
+        "",
+        "not json",
+        "[]",
+        '{"names": ["team-rules@team-market"], "found": {"team-rules@team-market": "/gone"}}',
+        '{"names": ["other@m"], "found": {}}',  # settings changed since
+        '{"names": ["team-rules@team-market"], "found": {"team-rules@team-market": 3}}',
+    ],
+)
+def test_an_answer_that_no_longer_holds_is_asked_for_again(listed, monkeypatch, passed):
+    monkeypatch.setenv(addons.PASSED, passed)
+    names = ["team-rules@team-market"]
+    assert addons.for_session(names) == {"team-rules@team-market": listed}
+
+
+def test_a_failed_lookup_at_session_start_is_logged_and_keeps_the_text(listed, fake_claude, env):
+    (fake_claude / "plugins.json").write_text("not json")
+    env_file = fake_claude / "env"
+    data = fake_claude / "plugin-data"
+    env = {**env, "PATH": os.environ["PATH"], "CLAUDE_ENV_FILE": str(env_file)}
+    result = run("hook", "session-start", env={**env, "CLAUDE_PLUGIN_DATA": str(data)})
+    assert result.returncode == 0
+    assert "keeping a work log" in result.stdout
+    assert not env_file.exists()
+    assert "gave no JSON" in (data / cli.HOOK_ERRORS).read_text()
 
 
 # ---- the command, through bin/worklog ----

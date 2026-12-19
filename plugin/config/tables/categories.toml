@@ -1,0 +1,31 @@
+# Where time goes. The first one that fits is used, so order matters.
+
+[meetings]
+text = "On the calendar with others."
+
+[break]
+text = "Lunch or a break."
+
+[reviews]
+text = "Reviewing someone's PR."
+
+[work]
+text = "For a card, a project, or team work the user is part of."
+
+[support]
+text = "Something someone else needs."
+
+[process]
+text = "Planning or recording one's own work."
+
+[learning]
+text = "Training, reading and hack days."
+
+[admin]
+text = "Upkeep of one's own work: standup, email, tickets with no card."
+
+[other]
+text = "Known, but fits none of these."
+
+[untracked]
+text = "Unknown."

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.4 — 2026-12-18
+
+- Settings and tables, each with defaults that an add-on and then the user can change: in
+  the data folder, `settings.toml` and `tables/<table>.toml` hold only the changes. A
+  mistake in one is reported, and the default stays.
+- The tables: standards, the card workflow, card kinds, time categories and tags.
+- Skills get the standards that are on and apply to them. One starts on: an answer to
+  "when" gives a date. The WIP limit, the silent-card limit and "cards only move forward"
+  start off.
+- `worklog settings list` and `worklog settings get`.
+- The `addons` setting lists the add-ons to use. They're looked up once at session start,
+  and their settings, table rows and skill instructions now count. `worklog addons` shows
+  each one's folder, or that it's off.
+
 ## 0.0.3 — 2026-12-18
 
 - The ground rules every skill will load, through `worklog guide <skill>`: draft and post

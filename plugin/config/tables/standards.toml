@@ -1,0 +1,24 @@
+# Practices worklog holds the user's work to. Each skill is given the ones that are on and
+# name it in `skills`; one with no `skills` goes to every skill. A number in a standard is
+# a field of its own, used in the text as {field}.
+
+[date-in-answers]
+text = "An answer to \"when\" gives a specific date, not \"soon\" or \"next week\". With no date yet, it says what the date waits on, or when it will be set."
+skills = ["daily-standup", "daily-wrap", "weekly-wrap", "card-plan", "card-update", "meeting-prep", "meeting-debrief", "time-off", "deploy-prep", "deploy"]
+
+[silent-cards]
+on = false
+text = "A card in progress never goes more than {days} working days in a row without a note."
+days = 2
+skills = ["daily-plan", "daily-wrap", "card-update", "report"]
+
+[wip-limit]
+on = false
+text = "At most {limit} cards in flight at once. `worklog settings get statuses` marks the statuses that count with `wip`."
+limit = 2
+skills = ["daily-plan", "daily-wrap", "card-plan", "card-update"]
+
+[forward-only]
+on = false
+text = "Cards only move forward through the workflow. The exceptions are Blocked, entered from any status and left back to it, and a card reopened after Done."
+skills = ["daily-wrap", "card-update"]

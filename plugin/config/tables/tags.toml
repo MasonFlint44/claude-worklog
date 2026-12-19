@@ -1,0 +1,26 @@
+# Extra labels on time. Worklog works out the `computed` ones; the others are recorded.
+
+[focus]
+text = "Inside a planned focus block."
+computed = true
+
+[unplanned]
+text = "On no planned block."
+computed = true
+
+[lunch]
+text = "The lunch break."
+computed = true
+
+[after-hours]
+text = "Outside the working day."
+computed = true
+
+[testing]
+text = "Testing a change."
+
+[comms]
+text = "Slack, email, posts and write-ups for others."
+
+[incident]
+text = "Dealing with an incident."

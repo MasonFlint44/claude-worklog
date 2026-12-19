@@ -1,0 +1,31 @@
+# What each kind of card is, what it needs, and when it's done.
+
+[feature]
+name = "Feature"
+text = "Something new or changed for the people who use it."
+needs = "Tests for what changed, and a check by someone who'll use it."
+done = "It's released, it works there, and the people who use it have been told."
+
+[bug-fix]
+name = "Bug fix"
+text = "Something is broken."
+needs = "The cause, and a test that fails before the fix and passes after."
+done = "It's released, and the problem no longer happens."
+
+[ops]
+name = "Ops"
+text = "The plumbing under a system: infrastructure, upgrades, access, alerts."
+needs = "A check before release, and a way to undo it."
+done = "It's live and working, and whoever depends on it has been told."
+
+[investigation]
+name = "Investigation"
+text = "A question, with a fixed amount of time to answer it."
+needs = "The question and the time allowed."
+done = "The answer is written down, and each finding worth doing is on its own card."
+
+[tracking]
+name = "Tracking"
+text = "Groups other cards, with no work of its own."
+needs = "The list of its cards."
+done = "All of its cards are closed."
