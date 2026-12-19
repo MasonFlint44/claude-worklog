@@ -17,10 +17,10 @@ text = "Outside the working day."
 computed = true
 
 [testing]
-text = "Finding out whether a change works: trying it out, running tests, or writing and running a script to check it, even one that's kept. Writing a change's automated tests is part of building it, and so are test runs along the way."
+text = "Checking that a change works: trying it out, running tests, or scripting a check. Writing automated tests or building a test tool doesn't count."
 
 [comms]
 text = "Slack, email, posts and write-ups for others."
 
 [incident]
-text = "Dealing with an incident."
+text = "Something broken in production that can't wait."

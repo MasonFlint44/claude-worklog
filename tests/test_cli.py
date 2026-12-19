@@ -330,13 +330,33 @@ def test_the_addons_command_says_when_it_could_not_check(listed, fake_claude, en
     result = run("addons", env={**env, "PATH": os.environ["PATH"]})
     assert result.returncode == 2
     assert "couldn't check add-ons" in result.stderr
+    assert result.stdout.splitlines()[0] == "team-rules@team-market\tcouldn't check"
+
+
+def test_the_addons_command_fails_only_for_the_list(listed, env):
+    with (paths.DEFAULT / "settings.toml").open("a") as out:
+        out.write("typo = 1\n")
+    result = run("addons", env=env)
+    assert result.returncode == 0
+    assert "no setting called typo" in result.stderr
+
+
+def test_the_addons_command_fails_without_a_usable_data_folder(env):
+    result = run("addons", env={**env, "WORKLOG_HOME": "/nowhere"})
+    assert (result.returncode, result.stdout) == (2, "")
 
 
 def test_one_badly_written_name_does_not_cost_the_others(listed, env):
-    (paths.DEFAULT / "settings.toml").write_text('addons = ["oops", "team-rules@team-market"]\n')
+    (paths.DEFAULT / "settings.toml").write_text(
+        'addons = ["oops", "a@b@c", "team-rules@team-market", "gone@m"]\n'
+    )
     result = run("addons", env=env)
     assert result.returncode == 2
-    assert result.stdout == f"team-rules@team-market\t{listed}\n"
+    assert result.stdout.splitlines() == [
+        f"team-rules@team-market\t{listed}",
+        "gone@m\toff here, or not installed",
+    ]
+    assert "'a@b@c' has to be written" in result.stderr
     assert "'oops' has to be written plugin@marketplace" in result.stderr
 
 

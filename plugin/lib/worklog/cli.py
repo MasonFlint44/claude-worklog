@@ -111,7 +111,7 @@ def run_addons() -> int:
     """Fails when the list has a mistake or couldn't be checked, so that never looks like
     having no add-ons."""
     settings = config.load()
-    unknown = "couldn't check" if settings.addons_unknown else "off here, or not installed"
+    unknown = "off here, or not installed" if settings.addons_checked else "couldn't check"
     for name, folder in settings.addons.items():
         print(f"{name}\t{folder or unknown}")
     print_problems(settings)

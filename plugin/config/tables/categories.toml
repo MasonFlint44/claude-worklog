@@ -2,22 +2,22 @@
 # comes after the ones it would otherwise take from.
 
 [meetings]
-text = "A meeting or call with others, planned or not."
+text = "A scheduled meeting, preparing for it, or writing up what came out of it. An unscheduled call counts as whatever it's about."
 
 [break]
 text = "Lunch or a break."
 
 [reviews]
-text = "Reviewing someone else's work: a PR, other code, or a design."
+text = "Reviewing another person's work: a PR, other code, or a design."
 
 [process]
-text = "Planning and recording the user's days, and looking after worklog: the day plan, the wraps, setup, settings, data, doctor, migrations, and changes to the plugin or an add-on that aren't on a card."
+text = "Planning and wrapping up the user's days, and looking after worklog: its setup, settings and data, and changes to it or an add-on that aren't on a card."
 
 [learning]
-text = "Training, reading and trying things out, when it isn't for a particular piece of work."
+text = "Training, reading and trying things out, not for a particular piece of work."
 
 [admin]
-text = "Paperwork and everyday messages, when they aren't about a particular piece of work: email, the standup, timesheets, expenses, access requests, training sign-ups."
+text = "Paperwork and everyday messages not about a particular piece of work: email, the standup, timesheets, expenses, access requests."
 
 [work]
 text = "Work that's the user's to get done, alone or with others, with a card or not."

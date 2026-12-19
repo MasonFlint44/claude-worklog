@@ -3,7 +3,7 @@
 # the standard has, as {name}, and its `statuses` by name, as {statuses}.
 
 [date-in-answers]
-text = "An answer to \"when\" gives a specific date, not \"soon\" or \"next week\". With no date yet, it says what the date waits on, or when it will be set."
+text = "An answer to \"when\" gives a specific date, not \"soon\". With no date yet, it says what it waits on, or when it will be set."
 skills = ["daily-standup", "daily-wrap", "weekly-wrap", "card-plan", "card-update", "meeting-prep", "meeting-debrief", "time-off", "deploy-prep", "deploy", "report"]
 
 [silent-cards]
@@ -15,12 +15,12 @@ skills = ["daily-plan", "daily-wrap", "card-update", "report"]
 
 [wip-limit]
 on = false
-text = "At most {limit} cards at once have the status {statuses}."
+text = "Cards with the status {statuses}: at most {limit} at once."
 statuses = ["in-progress", "review"]
 limit = 2
 skills = ["daily-plan", "daily-wrap", "card-plan", "card-update"]
 
 [forward-only]
 on = false
-text = "Cards only move forward through the workflow. The exceptions are Blocked, entered from any status and left back to it, and a card reopened after Done."
+text = "Cards only move forward, except into Blocked, back from it to where they were, and when reopened after Done."
 skills = ["daily-wrap", "card-update"]

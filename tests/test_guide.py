@@ -88,6 +88,11 @@ def test_every_layers_extra_instructions_are_included_the_users_last(data, tmp_p
     assert text.index("From the team.") < text.index("From me.")
 
 
+def test_a_blank_instructions_file_adds_nothing(data):
+    write(data / "skills" / "daily-plan.md", "\n  \n")
+    assert "# Extra instructions" not in guide.text("daily-plan")
+
+
 def test_an_empty_replacement_does_not_remove_the_rules(data):
     write(data / "guides" / guide.RULES, "\n")
     assert "# Ground rules" in guide.text()
@@ -101,9 +106,9 @@ def test_a_skill_gets_the_standards_that_are_on_and_name_it(data):
     text = guide.text("card-plan")
     assert "offer what would meet it" in text
     assert "gives a specific date" in text
-    assert "At most 3 cards at once have the status In Progress or Review." in text
+    assert "Cards with the status In Progress or Review: at most 3 at once." in text
     assert "working days in a row" not in text  # silent-cards, off
-    assert "At most 3 cards" not in guide.text("pr-review")
+    assert "at most 3" not in guide.text("pr-review")
 
 
 def test_a_skill_with_no_standards_gets_no_section(data):

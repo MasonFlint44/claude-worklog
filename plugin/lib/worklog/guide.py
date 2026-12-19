@@ -41,9 +41,9 @@ def text(skill: str = "", settings: config.Config | None = None) -> str:
         parts.append(STANDARDS + "\n".join(f"- {standard}" for standard in standards))
     for owner, folder in settings.layers:
         if owner == "the user":
-            rules = files.read(folder / "guides" / RULES, problems) or rules
+            rules = files.read(folder / "guides" / RULES, problems).strip() or rules
         extra = files.read(folder / "skills" / f"{skill}.md", problems) if skill else ""
-        if extra:
+        if extra := extra.strip():
             parts.append(f"# Extra instructions for {skill}, from {owner}\n\n{extra}")
 
     notices = []

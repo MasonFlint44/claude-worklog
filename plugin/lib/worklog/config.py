@@ -9,8 +9,8 @@ folder, and holds only what it changes:
 Any row can also have `on = false`, which turns it off, and `before = "<row-id>"`, which
 moves it, since a table's order can matter. A mistake (a name that doesn't exist, the wrong
 type) is listed in `problems` and what it would have changed stays as it was, so one typo
-doesn't stop worklog. While an add-on that's listed is off, a row or skill nobody knows may
-be that add-on's, so it's listed in `waiting` instead.
+doesn't stop worklog. While an add-on that's listed is off, a name nobody knows may be that
+add-on's, so it's listed in `waiting` instead.
 
 A standard's text can use {statuses}, its `statuses` by name, and {name} for any number the
 standard has. Two braces, {{name}}, stay as they are with one pair removed.
@@ -63,7 +63,7 @@ OPTIONAL = {
     "tags": {"computed": bool},
 }
 ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-FIELD = re.compile(r"\{\{(\w+)\}\}|\{(\w+)\}")  # in a standard's text: {{kept}} or {filled}
+FIELD = re.compile(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}")  # in a standard's text: {{kept}} or {filled}
 
 Row = dict[str, Any]
 
@@ -81,11 +81,13 @@ class Config:
     settings: dict[str, Setting] = field(default_factory=dict)
     tables: dict[str, dict[str, Row]] = field(default_factory=dict)
     owners: dict[tuple[str, str], str] = field(default_factory=dict)  # who last changed a row
+    sources: dict[tuple[str, str, str], Path] = field(default_factory=dict)  # and each field
     layers: list[tuple[str, Path]] = field(default_factory=list)  # add-ons, then the user
     addons: dict[str, Path | None] = field(default_factory=dict)  # None: off, or not known
     problems: list[str] = field(default_factory=list)
     waiting: list[str] = field(default_factory=list)  # for an add-on, or else typos
     addons_unknown: bool = False  # the list has a mistake, or couldn't be checked
+    addons_checked: bool = True
 
     @property
     def missing_addons(self) -> bool:
@@ -96,11 +98,13 @@ class Config:
         return {row_id: row for row_id, row in self.tables[table].items() if row["on"]}
 
     def standards(self, skill: str = "") -> list[str]:
-        """The text of the standards that are on for `skill`, or of all that are on."""
+        """The text of the standards that are on for `skill`, or of all that are on. One
+        about statuses that aren't there is left out."""
         return [
             self.standard_text(row)
             for row in self.rows("standards").values()
-            if not skill or not row.get("skills") or skill in row["skills"]
+            if (not skill or not row.get("skills") or skill in row["skills"])
+            and not self.lacks_status(row)
         ]
 
     def standard_text(self, row: Row) -> str:
@@ -118,6 +122,10 @@ class Config:
         on = self.rows("statuses")
         names = [on[status]["name"] for status in row.get("statuses", []) if status in on]
         return " or ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
+
+    def lacks_status(self, row: Row) -> bool:
+        uses = "statuses" in row and "statuses" in fields_used(row["text"])
+        return uses and not self.status_names(row)
 
     def unknown(self, message: str) -> None:
         """Something is named that isn't there: a mistake, unless an add-on isn't either."""
@@ -144,7 +152,7 @@ def load(found: dict[str, Path] | None = None) -> Config:
             found = addons.for_session(names)
         except addons.AddonError as error:
             config.problems.append(f"couldn't check add-ons: {error}")
-            config.addons_unknown = True
+            config.addons_unknown, config.addons_checked = True, False
             found = {}
     config.addons = {name: found.get(name) for name in names}
 
@@ -153,10 +161,13 @@ def load(found: dict[str, Path] | None = None) -> Config:
     for addon, root in found.items():
         plugin = addon.split("@")[0]
         owner = f"the {plugin if plugins.count(plugin) == 1 else addon} add-on"
-        if not files.names(root / "worklog", config.problems):
-            config.problems.append(f"{owner} has nothing in {root / 'worklog'}, so it adds nothing")
+        unreadable: list[str] = []
+        theirs = files.names(root / "skills", unreadable)
+        if not theirs | files.names(root / "worklog", unreadable) and not unreadable:
+            config.problems.append(f"{owner} has no worklog/ or skills/ in {root}")
+        config.problems += unreadable
         config.layers.append((owner, root / "worklog"))
-        skills |= files.names(root / "skills", config.problems)
+        skills |= theirs
     if user:
         config.layers.append(("the user", user))
 
@@ -164,8 +175,8 @@ def load(found: dict[str, Path] | None = None) -> Config:
         config.tables[table] = {}
     change_tables(config, "default", defaults)
     for owner, folder in config.layers:
-        theirs = owner != "the user"
-        values = parse(folder / "settings.toml", config.problems) if theirs else mine
+        is_user = owner == "the user"
+        values = mine if is_user else parse(folder / "settings.toml", config.problems)
         change_settings(config, owner, folder / "settings.toml", values)
         change_tables(config, owner, folder)
     check_standards(config, skills)
@@ -263,13 +274,10 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
             kinds.update({name: int for name in used if name not in allowed})
         good = {}
         for name, value in changes.items():
-            if name not in kinds:
-                unused = table == "standards" and fits(value, int)
-                config.problems.append(
-                    f"{where} sets {name}, which its text doesn't use"
-                    if unused
-                    else f"{where} has no field called {name}"
-                )
+            if name not in kinds and table == "standards" and fits(value, int):
+                config.unknown(f"{where} sets {name}, which its text doesn't use")
+            elif name not in kinds:
+                config.problems.append(f"{where} has no field called {name}")
             elif not fits(value, kinds[name]):
                 config.problems.append(f"{where}: {name} has to be {named(kinds[name])}")
             else:
@@ -281,6 +289,7 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
         if good:
             current[row_id] = {"on": True, **old, **good}
             config.owners[table, row_id] = owner
+            config.sources.update({(table, row_id, name): path for name in good})
     for row_id in move_rows(config, path, current, moves):
         config.owners[table, row_id] = owner
 
@@ -321,19 +330,20 @@ def fields_used(text: str) -> set[str]:
 def check_standards(config: Config, skills: set[str]) -> None:
     """What can only be checked once every layer is in."""
     for row_id, row in config.tables["standards"].items():
-        where = f"the {row_id} standard ({config.owners['standards', row_id]})"
+
+        def where(field: str, row_id: str = row_id) -> str:
+            return f"{config.sources['standards', row_id, field]}: {row_id}"
+
         for name in sorted(fields_used(row["text"]) - row.keys()):
             config.problems.append(
-                f"{where} uses {{{name}}} in its text but doesn't set {name}"
+                f"{where('text')} uses {{{name}}} in its text but doesn't set {name}"
                 f" (for plain braces, write {{{{{name}}}}})"
             )
         for skill in row.get("skills", []):
             if skill not in skills:
-                config.unknown(f"{where} names a skill that isn't there: {skill}")
-        statuses = row.get("statuses", [])
-        for status in statuses:
-            if status not in config.tables["statuses"]:
-                config.unknown(f"{where} names a status that isn't there: {status}")
-        uses_statuses = "statuses" in fields_used(row["text"]) & row.keys()
-        if row["on"] and uses_statuses and not config.status_names(row):
-            config.problems.append(f"{where} has no status that's on")
+                config.unknown(f"{where('skills')} names a skill that isn't there: {skill}")
+        unknown = [s for s in row.get("statuses", []) if s not in config.tables["statuses"]]
+        for status in unknown:
+            config.unknown(f"{where('statuses')} names a status that isn't there: {status}")
+        if row["on"] and config.lacks_status(row) and not unknown:
+            config.problems.append(f"{where('statuses')} has no status that's on")

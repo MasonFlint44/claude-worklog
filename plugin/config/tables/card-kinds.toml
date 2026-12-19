@@ -4,23 +4,23 @@
 name = "Feature"
 text = "Something new or changed for the people who use it."
 needs = "Tests for what changed, and a check by someone who'll use it."
-done = "It's released, it works there, and the people who use it have been told."
+done = "It's live and working, and the people who use it have been told."
 
 [bug-fix]
 name = "Bug fix"
-text = "Something is broken."
+text = "Something is broken for the people who use it."
 needs = "The cause, and a test that fails before the fix and passes after."
 done = "It's released, the problem no longer happens, and whoever reported it or was affected has been told."
 
 [ops]
 name = "Ops"
-text = "The plumbing under a system: infrastructure, upgrades, access, alerts."
+text = "The plumbing under a system: infrastructure, platform upgrades, access, alerts."
 needs = "A check before release, and a way to undo it."
 done = "It's live and working, and whoever depends on it has been told."
 
 [maintenance]
 name = "Maintenance"
-text = "Refactors, tests, docs and build tooling: nothing changes for the people who use it."
+text = "Refactors, tests, docs, build tooling and library upgrades: nothing changes for the people who use it."
 needs = "The tests still pass, and what it was meant to improve is shown working."
 done = "It's merged and shown working, and released if it ships."
 
