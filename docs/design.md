@@ -120,8 +120,15 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
   day types, wait types and **standards** (practices with an id, text, on/off, their
   numbers, and optionally a script check). A row can be added, changed or turned off.
-- **Skills** and the shared **guides** they load. A per-skill extra-instructions file
-  adds to a skill; a team or user can replace a guide.
+- **Skills** and the shared **guide** they load: the ground rules. Each skill runs
+  `worklog guide <skill>` as it loads, and its output joins the prompt. In the data folder,
+  `guides/ground-rules.md` replaces the rules and `skills/<skill>.md` adds to one skill. An
+  add-on can only add to a skill, in `worklog/skills/<skill>.md`, and can't loosen "write
+  only when asked": what's posted in the user's name is theirs to decide. Its team-wide
+  conventions are standards, which the user can see and turn off. The command
+  exits 0 and says any problem in its output, since a failed load-time command stops the
+  whole skill. Claude Code can turn those commands off (`disableSkillShellExecution`), so
+  each skill also says to run the command when the rules aren't shown.
 
 TOML because Python reads it without dependencies, it allows comments, and it doesn't
 guess types (YAML reads `12:40` as 760 and `no` as false).
@@ -164,8 +171,10 @@ has chosen.
 
 - Before the data folder is pushed, its commits are scanned by gitleaks, and checked
   for anything recorded from an ignored folder.
-- From the calendar, only titles, times and the user's response are read; a private
-  event is "busy".
+- The calendar is read as needed, but little of it is kept: the title, times, the user's
+  response, the people when they matter, and at most a sentence on what the meeting is
+  about. A description's text isn't copied, and its links and passcodes are never saved or
+  shared. A private event is "busy".
 - Setup adds "ask first" permission rules for writes to Slack, Jira and any system an
   add-on names.
 

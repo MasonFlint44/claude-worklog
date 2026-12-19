@@ -43,16 +43,18 @@ happens outside this repository, and none of its data comes here.
    - The data folder is found in an eval run, where `WORKLOG_HOME` and user settings
      don't exist: the default folder is used.
    - Add-on discovery works for an installed plugin and a `--plugin-dir` copy.
-3. **Shared guide and customization.** The ground rules every skill loads: draft and
-   never post unless asked; one yes covers one write, and the write is read back; drafts
-   don't mention worklog; never make up a value (a missing one is a "needs: …"
-   placeholder); compute dates; run `date` before anything that depends on the time,
-   never guess it; prefer a dated addendum for anything already shared, otherwise edit
-   freely; write decisions down when made; when a request would break a standard, say
-   so plainly and offer what would meet it; a failed or "couldn't check" result is
-   never read as clean; from the calendar, read only titles, times and the user's
-   response, and a private event is "busy". Plus per-skill extra-instructions files and
-   replacing a guide.
+3. **Shared guide and customization.** The ground rules every skill loads: draft, and
+   write nothing others would see unless the user asks, then read the write back; drafts
+   don't mention worklog or private notes; never make up a value (a missing one is a
+   "needs: …" placeholder); read live values where they live; a failed or "couldn't
+   check" result is never read as clean, and another source is offered rather than
+   switched to, unless it's a named fallback; compute dates, and run `date` before
+   writing or reasoning from the current time; read the calendar as needed but keep
+   little of it, with a private event just "busy". The user's settings, standards and
+   instruction files change only on a yes. A rule only some skills need goes in those
+   skills: decisions (PRs 15, 23 and 28), addendums (PRs 23 to 25 and 27) and standards
+   (PR 4). Plus per-skill extra-instructions files, from the user or an add-on, and
+   replacing the rules, which only the user can do.
 4. **Config and tables.** TOML in layers (defaults → add-ons → user); settings with
    type, default and description, and "why" and "since" on user changes; tables with
    stable row ids (add, change, turn off); categories, tags and standards (core ships a
@@ -61,8 +63,11 @@ happens outside this repository, and none of its data comes here.
    gates, forward-only moves, which statuses count toward WIP), simple by default (To
    Do, In Progress, Review, Done); card kinds (Feature, Bug fix, Ops, Investigation,
    Tracking); add-ons listed in settings, found through `claude plugin list` (PR 2) at
-   session start; everything compiled into one JSON cache that hooks read; `worklog
-   settings get/list`.
+   session start, their skill instructions passed to `worklog guide`; everything
+   compiled into one JSON cache that hooks read; `worklog settings get/list`. How a
+   skill is given the standards that are on, with the line that goes with them: when a
+   request would break one, say so plainly and offer what would meet it; the user
+   decides.
 5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
    `~/.local/share/worklog`); the layout and format of every store, including the
    running record (day plans with their block format, wraps, preps, briefs, drafts);
@@ -75,7 +80,9 @@ happens outside this repository, and none of its data comes here.
 7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
    caution periods, and key dates, as one table; day types (the day's end, opening and
    closing routines, an early finish; hack, deploy and partial-absence days);
-   working-day math, including time-boxed dates; the 6:00 AM rule.
+   working-day math, including time-boxed dates; the 6:00 AM rule, with the workday
+   printed on the "Loaded" line of `worklog guide`, since after midnight `date` gives
+   the next day.
 
 ## Phase 1: Stores
 
@@ -108,9 +115,10 @@ happens outside this repository, and none of its data comes here.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
 15. **Session-start text and the logging skills.** Default, custom or off; the open
-    cards; the branch-naming line; the "log when asked" line; a notice when a migration
-    is waiting; sent again after compaction. The `log` and `logging` skills. The first
-    eval suite: what gets logged and what doesn't.
+    cards; the branch-naming line; the "log when asked" line; a decision recorded with
+    who made it, and only once the user has made it or passed it on as made; a notice
+    when a migration is waiting; sent again after compaction. The `log` and `logging`
+    skills. The first eval suite: what gets logged and what doesn't.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
@@ -149,13 +157,17 @@ happens outside this repository, and none of its data comes here.
     gaps and sessions with time but no notes; the checkpoint (do the hours left, at
     today's pace plus waits, still fit before the due date? If not, hold or move);
     reviews given, including ones submitted by hand on GitHub, and reviews still owed;
-    decisions, waits and evidence filed; card comment drafts; the ledgers; deploy steps
-    and key dates due; Done and Tomorrow; tomorrow's prep and time off chained in; the
-    close check; the after-hours addendum.
-24. **`daily-standup`.** The line rules; posted only when asked.
+    decisions, waits and evidence filed, a decision replacing the one it overrides; card
+    comment drafts; the ledgers; deploy steps and key dates due; Done and Tomorrow;
+    tomorrow's prep and time off chained in; the close check; the after-hours addendum.
+    Something already shared is corrected with a dated addendum, so nobody's copy
+    changes silently.
+24. **`daily-standup`.** The line rules; posted only when asked. Corrections to
+    something already shared are dated addendums.
 25. **`weekly-wrap`.** Shipped against due; dates moved with their notice; blockers and
-    when they were raised; Claude's draft estimates against agreed hours; where card time
-    went; the decisions review; key dates; the evidence log, checked per closed card.
+    when they were raised; Claude's draft estimates against agreed hours; where card
+    time went; the decisions review; key dates; the evidence log, checked per closed
+    card. Corrections to something already shared are dated addendums.
 
 ## Phase 5: Cards and the rest
 
@@ -171,11 +183,11 @@ happens outside this repository, and none of its data comes here.
     new cards; a bug in the code a pending deploy ships (hold or go); a fix that changes
     an agreed design (a heads-up first); prod bugs with the root-cause clock and the
     first reply (settings); a lesson, and an incident not closed until what it left
-    behind is announced.
+    behind is announced. Corrections to something already shared are dated addendums.
 28. **`meeting-prep`, `meeting-debrief`.** Sync prep with a demo, retro prep, 1:1 prep,
-    a manager brief; the debrief's routing, a new commitment becoming a standard on a
-    yes, a follow-up message for asks not reached, proposed for the user to decide on;
-    attendance as a count.
+    a manager brief; the debrief's routing, decisions included, a new commitment
+    becoming a standard on a yes, a follow-up message for asks not reached, proposed for
+    the user to decide on; attendance as a count.
 29. **`time-off`.** Sized by length: the out-of-office set, the checklist, hand-off notes.
 30. **`pr-review`.** Brought over from the author's PR review skill, made general;
     uses the reviews-owed queue from PR 22; drafts in a git-ignored folder in the data

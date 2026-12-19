@@ -6,14 +6,26 @@
 # Called as `worklog hook <name>`, it never fails loudly: a hook runs in every session and
 # Claude Code shows a failure only in verbose mode, so a problem is written to
 # $CLAUDE_PLUGIN_DATA/hook-errors.log for doctor and the hook exits 0.
+#
+# Called as `worklog guide`, it exits 0 too and says the problem on stdout: skills run it as
+# they load, and a command that fails there stops the whole skill.
 set -eu
 
+guide=no
+if [ "${1:-}" = guide ]; then
+    guide=yes
+fi
 hook_name=
 if [ "${1:-}" = hook ]; then
     hook_name=${2:-unnamed}
 fi
 
 fail() {
+    if [ "$guide" = yes ]; then
+        echo "worklog: couldn't load the ground rules: $1"
+        echo "Tell the user, and stop here until it's fixed."
+        exit 0
+    fi
     echo "worklog: $1" >&2
     if [ -n "$hook_name" ]; then
         if [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && mkdir -p "$CLAUDE_PLUGIN_DATA" 2>/dev/null; then
@@ -74,4 +86,10 @@ fi
 
 # -E and -s keep the user's PYTHON* settings and site-packages out; the script's own
 # folder, lib/, is first on the path, so worklog's package is found there.
+if [ "$guide" = yes ] || [ -n "$hook_name" ]; then
+    # Both always exit 0 once worklog's code is running, so a failure here means a damaged
+    # install: main.py missing or broken.
+    "$python" -E -s "$root/lib/main.py" "$@" && exit 0
+    fail "its code didn't run. Reinstall the plugin."
+fi
 exec "$python" -E -s "$root/lib/main.py" "$@"

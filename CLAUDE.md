@@ -11,6 +11,8 @@ separate folder; this repository holds only the process.
     `plugin/lib/`.
   - `plugin/hooks/hooks.json` holds the hooks, which call
     `"${CLAUDE_PLUGIN_ROOT}/bin/worklog" hook <name>`.
+  - `plugin/guides/ground-rules.md` is what every skill loads first, through
+    `worklog guide`.
   - `plugin/evals/` holds the `claude plugin eval` cases; `claude plugin eval` only reads
     them from inside the plugin.
 - `docs/PLAN.md` is the build plan, one pull request at a time; `docs/design.md` holds
@@ -53,7 +55,8 @@ committed: a screenshot can show what no text scan can see.
 - A hook never fails loudly: it runs in every session, and Claude Code shows a failure
   only in verbose mode. Any `worklog hook …` call exits 0 and logs its error to
   `$CLAUDE_PLUGIN_DATA/hook-errors.log` for `doctor`, at every layer: `bin/worklog`
-  (no usable Python), `lib/main.py` (code that can't load), and `run_hook` in `cli.py`.
+  (no usable Python, or code that fails to run), `lib/main.py` (code that can't load),
+  and `run_hook` in `cli.py`.
 - Output from another tool (`claude`, `git`, a connector) is checked for shape, and a
   failure is reported as "couldn't check", never read as an empty answer.
 - Shell scripts and hooks run on macOS and Linux: POSIX tools only, no GNU-only flags
@@ -66,4 +69,12 @@ committed: a screenshot can show what no text scan can see.
 - Skills are written for the current Claude models: plain steps with their reasons, a
   description that says when to use the skill, and exact work (dates, sums, checks) in
   scripts. No emphasis, no rules added for a single incident.
+- Every skill loads the ground rules (`plugin/guides/ground-rules.md`), with these three,
+  which `tests/test_guide.py` checks. Without the first, the skill is blocked outside auto
+  mode; the last is for users who have load-time commands turned off. A rule only some
+  skills need goes in those skills, not here.
+  - in the frontmatter, `allowed-tools` with
+    `Bash("${CLAUDE_PLUGIN_ROOT}/bin/worklog" guide <skill>), Bash(worklog guide <skill>)`
+  - on its own line: ``!`"${CLAUDE_PLUGIN_ROOT}/bin/worklog" guide <skill>` ``
+  - after it: ``If no ground rules are shown above, run `worklog guide <skill>` first.``
 - Each PR is one idea, with its tests, docs and CHANGELOG line.

@@ -3,6 +3,7 @@
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
 worklog addons NAME...        which of these add-ons are on here, and their folders
+worklog guide [SKILL]         the ground rules, and extra instructions for the skill
 worklog hook session-start    the text Claude gets at session start and after compaction
 """
 
@@ -15,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from worklog import addons, paths
+from worklog import addons, guide, paths
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -85,9 +86,25 @@ def version_or_unknown() -> str:
         return "unknown"
 
 
+def run_guide(skill: str) -> int:
+    """Skills run this as they load, and a command that fails there stops the whole skill
+    with a shell error, so a failure is said in the text instead. bin/worklog and main.py
+    do the same before this runs."""
+    try:
+        print(guide.text(skill))
+    except Exception as error:
+        print(
+            f"worklog: couldn't load the ground rules: {type(error).__name__}: {error}\n"
+            "Tell the user, and stop here until it's fixed."
+        )
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["hook"]:
         return run_hook(argv[1] if len(argv) > 1 else "unnamed")
+    if argv[:1] == ["guide"]:
+        return run_guide(argv[1] if len(argv) > 1 else "")
     command = argv[:1]
     if command == ["version"]:
         print(version())
