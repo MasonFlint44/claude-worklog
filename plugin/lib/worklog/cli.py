@@ -143,12 +143,15 @@ def all_settings(settings: config.Config) -> list[str]:
         lines += ["", f"# {table}"]
         for row_id, row in rows.items():
             off = "" if row["on"] else "off, "
+            if table == "standards" and row["on"] and settings.lacks_status(row):
+                off = "not in use, "
             about = settings.standard_text(row) if table == "standards" else row.get("text", "")
             label = ": ".join(part for part in (row.get("name"), about) if part)
             lines.append(f"{row_id}  ({off}{settings.owners[table, row_id]}) {label}")
     off = [name for name, folder in settings.addons.items() if not folder]
     if off or settings.waiting:
-        lines += ["", "# Not in use: for an add-on that's off or not installed, or a typo"]
+        why = "off or not installed" if settings.addons_checked else "that couldn't be checked"
+        lines += ["", f"# Not in use: for an add-on {why}, or a typo"]
         lines += [*off, *settings.waiting]
     return lines
 

@@ -9,7 +9,8 @@ folder, and holds only what it changes:
 Any row can also have `on = false`, which turns it off, and `before = "<row-id>"`, which
 moves it, since a table's order can matter. A mistake (a name that doesn't exist, the wrong
 type) is listed in `problems` and what it would have changed stays as it was, so one typo
-doesn't stop worklog. While an add-on that's listed is off, a name nobody knows may be that
+doesn't stop worklog. A misspelled skill or status is reported too, but the list it's in is
+used as written. While an add-on that's listed is off, a name nobody knows may be that
 add-on's, so it's listed in `waiting` instead.
 
 A standard's text can use {statuses}, its `statuses` by name, and {name} for any number the
@@ -164,7 +165,7 @@ def load(found: dict[str, Path] | None = None) -> Config:
         unreadable: list[str] = []
         theirs = files.names(root / "skills", unreadable)
         if not theirs | files.names(root / "worklog", unreadable) and not unreadable:
-            config.problems.append(f"{owner} has no worklog/ or skills/ in {root}")
+            config.problems.append(f"{owner} has nothing in worklog/ or skills/ in {root}")
         config.problems += unreadable
         config.layers.append((owner, root / "worklog"))
         skills |= theirs

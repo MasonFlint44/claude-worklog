@@ -31,5 +31,7 @@ def names(folder: Path, problems: list[str]) -> set[str]:
 
 
 def broken_link(path: Path, problems: list[str]) -> None:
-    if path.is_symlink():
-        problems.append(f"couldn't read {path} (it links to something that isn't there)")
+    """Name the link when the path, or the folder it's in, links to nothing."""
+    for link in (path, path.parent):
+        if link.is_symlink() and not link.exists():
+            problems.append(f"couldn't read {link} (it links to something that isn't there)")

@@ -274,7 +274,9 @@ def test_a_standard_with_no_status_left_is_said(data):
 def test_an_add_on_with_nothing_for_worklog_is_said(data, tmp_path):
     other = tmp_path / "other"
     other.mkdir()
-    assert "the other add-on has no worklog/ or" in config.load({"other@m": other}).problems[0]
+    assert (
+        "the other add-on has nothing in worklog/ or" in config.load({"other@m": other}).problems[0]
+    )
     (other / "skills" / "x").mkdir(parents=True)
     assert config.load({"other@m": other}).problems == []
 
@@ -351,7 +353,7 @@ def test_changes_for_an_add_on_that_is_off_wait_for_it(data, team, monkeypatch, 
     assert all(name in unused for name in ("team@m", "team-rule", "team-tag"))
 
 
-def test_standards_about_an_add_on_that_is_off_wait_for_it(data, monkeypatch):
+def test_standards_about_an_add_on_that_is_off_wait_for_it(data, monkeypatch, capsys):
     write(data, "settings.toml", 'addons = ["team@m"]\n')
     write(
         data,
@@ -362,6 +364,8 @@ def test_standards_about_an_add_on_that_is_off_wait_for_it(data, monkeypatch):
     loaded = config.load()
     assert loaded.problems == []
     assert len(loaded.waiting) == 3
+    cli.main(["settings", "list"])
+    assert "wip-limit  (not in use, the user)" in capsys.readouterr().out
     assert not any("{statuses}" in text for text in loaded.standards())
 
 
@@ -400,13 +404,15 @@ def test_a_mistake_in_the_list_is_the_only_one_said(data, text):
     assert "team-rule" in loaded.waiting[0]
 
 
-def test_add_ons_that_could_not_be_checked_are_a_problem(data, monkeypatch):
+def test_add_ons_that_could_not_be_checked_are_a_problem(data, monkeypatch, capsys):
     def fail(names):
         raise addons.AddonError("no answer")
 
     write(data, "settings.toml", 'addons = ["team@m"]\n')
     monkeypatch.setattr(addons, "for_session", fail)
     assert config.load().problems == ["couldn't check add-ons: no answer"]
+    cli.main(["settings", "list"])
+    assert "for an add-on that couldn't be checked" in capsys.readouterr().out
 
 
 # ---- the settings command ----

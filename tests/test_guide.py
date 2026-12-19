@@ -88,6 +88,14 @@ def test_every_layers_extra_instructions_are_included_the_users_last(data, tmp_p
     assert text.index("From the team.") < text.index("From me.")
 
 
+@pytest.mark.parametrize("folder", ["guides", "skills"])
+def test_a_folder_that_links_to_nothing_is_named(data, folder):
+    (data / folder).symlink_to(data / "gone")
+    text = guide.text("daily-plan")
+    assert f"couldn't read {data / folder} (it links to something that isn't there)" in text
+    assert "# Ground rules" in text
+
+
 def test_a_blank_instructions_file_adds_nothing(data):
     write(data / "skills" / "daily-plan.md", "\n  \n")
     assert "# Extra instructions" not in guide.text("daily-plan")
