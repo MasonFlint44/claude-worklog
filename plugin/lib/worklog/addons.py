@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -80,14 +81,15 @@ def enabled_plugins(cwd: Path | None = None) -> dict[str, Path]:
     return enabled
 
 
+def is_id(name: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+", name))
+
+
 def found(names: list[str], cwd: Path | None = None) -> dict[str, Path]:
     """The add-ons named (by settings) that are on, with their folders. Asks Claude Code
     only when there are names to look for."""
     if not names:
         return {}
-    for name in names:
-        if not all(name.partition("@")):
-            raise AddonError(f"{name!r} in settings isn't plugin@marketplace")
     plugins = enabled_plugins(cwd)
     return {name: plugins[name] for name in names if name in plugins}
 

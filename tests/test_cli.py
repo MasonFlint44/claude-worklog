@@ -297,11 +297,6 @@ def test_no_claude_command_is_an_error(monkeypatch, tmp_path):
         addons.found(["team-rules@team-market"])
 
 
-def test_a_name_without_its_marketplace_is_an_error(fake_claude):
-    with pytest.raises(addons.AddonError, match="isn't plugin@marketplace"):
-        addons.found(["team-rules"])
-
-
 def test_two_marketplaces_can_have_the_same_plugin_name(fake_claude, tmp_path):
     other = {"id": "team-rules@other", "enabled": True, "installPath": "/cache/other"}
     (tmp_path / "plugins.json").write_text(json.dumps([*PLUGINS, other]))
@@ -335,6 +330,36 @@ def test_the_addons_command_says_when_it_could_not_check(listed, fake_claude, en
     result = run("addons", env={**env, "PATH": os.environ["PATH"]})
     assert result.returncode == 2
     assert "couldn't check add-ons" in result.stderr
+
+
+def test_one_badly_written_name_does_not_cost_the_others(listed, env):
+    (paths.DEFAULT / "settings.toml").write_text('addons = ["oops", "team-rules@team-market"]\n')
+    result = run("addons", env=env)
+    assert result.returncode == 2
+    assert result.stdout == f"team-rules@team-market\t{listed}\n"
+    assert "'oops' has to be written plugin@marketplace" in result.stderr
+
+
+@pytest.mark.parametrize("text", ['addons = "team-rules@team-market"', "addons = ["])
+def test_a_list_that_cannot_be_read_never_looks_like_no_add_ons(listed, env, text):
+    (paths.DEFAULT / "settings.toml").write_text(text)
+    result = run("addons", env=env)
+    assert (result.returncode, result.stdout) == (2, "")
+    assert "settings.toml" in result.stderr
+
+
+def test_session_start_keeps_other_hooks_variables_and_asks_again(listed, monkeypatch):
+    """The file is shared by every hook, and a resumed session can carry an old answer."""
+    env_file = listed.parent / "env"
+    env_file.write_text("export OTHER=1\n")
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
+    names = ["team-rules@team-market"]
+    old = {"names": names, "found": {names[0]: str(listed.parent)}}
+    monkeypatch.setenv(addons.PASSED, json.dumps(old))
+    addons.pass_to_session(names)
+    lines = env_file.read_text().splitlines()
+    assert lines[0] == "export OTHER=1"
+    assert "a team" in lines[1]
 
 
 def test_session_start_passes_the_add_ons_to_the_sessions_commands(listed, fake_claude, env):

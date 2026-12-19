@@ -50,7 +50,7 @@ def hook_session_start() -> None:
     print(text)
     # After the text, so a failed lookup doesn't cost the session its line. Skills look
     # add-ons up themselves when this leaves no answer.
-    addons.pass_to_session(config.load(found={}).settings["addons"].value)
+    addons.pass_to_session(config.user_settings(paths.data_folder())[1])
 
 
 HOOKS = {"session-start": hook_session_start}
@@ -108,15 +108,14 @@ def run_guide(skill: str) -> int:
 
 
 def run_addons() -> int:
-    names = config.load(found={}).settings["addons"].value
-    try:
-        found = addons.for_session(names)
-    except addons.AddonError as error:
-        print(f"worklog: couldn't check add-ons: {error}", file=sys.stderr)
-        return 2
-    for name in names:
-        print(f"{name}\t{found.get(name, 'off here, or not installed')}")
-    return 0
+    """Fails when the list has a mistake or couldn't be checked, so that never looks like
+    having no add-ons."""
+    settings = config.load()
+    unknown = "couldn't check" if settings.addons_unknown else "off here, or not installed"
+    for name, folder in settings.addons.items():
+        print(f"{name}\t{folder or unknown}")
+    print_problems(settings)
+    return 2 if settings.addons_unknown else 0
 
 
 def show_settings(name: str = "") -> int:
@@ -124,12 +123,16 @@ def show_settings(name: str = "") -> int:
     settings = config.load()
     lines = one_setting(settings, name) if name else all_settings(settings)
     if lines is None:
-        print(f"worklog: there's no setting, table, row or field called {name}", file=sys.stderr)
+        print(f"worklog: {name} isn't there, or isn't set", file=sys.stderr)
     else:
         print("\n".join(lines))
+    print_problems(settings)
+    return 1 if lines is None else 0
+
+
+def print_problems(settings: config.Config) -> None:
     for problem in settings.problems:
         print(f"worklog: {problem}", file=sys.stderr)
-    return 1 if lines is None else 0
 
 
 def all_settings(settings: config.Config) -> list[str]:
@@ -140,9 +143,13 @@ def all_settings(settings: config.Config) -> list[str]:
         lines += ["", f"# {table}"]
         for row_id, row in rows.items():
             off = "" if row["on"] else "off, "
-            about = config.standard_text(row) if table == "standards" else row.get("text", "")
+            about = settings.standard_text(row) if table == "standards" else row.get("text", "")
             label = ": ".join(part for part in (row.get("name"), about) if part)
             lines.append(f"{row_id}  ({off}{settings.owners[table, row_id]}) {label}")
+    off = [name for name, folder in settings.addons.items() if not folder]
+    if off or settings.waiting:
+        lines += ["", "# Not in use: for an add-on that's off or not installed, or a typo"]
+        lines += [*off, *settings.waiting]
     return lines
 
 

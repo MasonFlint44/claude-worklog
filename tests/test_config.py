@@ -67,11 +67,11 @@ def test_only_the_date_standard_starts_on():
     assert list(config.load({}).rows("standards")) == ["date-in-answers"]
 
 
-def test_standards_name_skills_that_are_planned():
+def test_the_skills_a_standard_can_name_are_the_planned_ones():
+    """That the standards name only these is checked as they load."""
     design = (ROOT / "docs" / "design.md").read_text()
-    planned = set(re.findall(r"`([a-z-]+)`", design.split("## Skills")[1].split("## Req")[0]))
-    for row_id, row in config.load({}).tables["standards"].items():
-        assert set(row.get("skills", [])) <= planned, row_id
+    run_by_claude = design.split("Run by Claude when they fit:")[1].split("Run only")[0]
+    assert set(re.findall(r"`([a-z-]+)`", run_by_claude)) == config.SKILLS
 
 
 # ---- layers ----
@@ -92,6 +92,7 @@ def test_a_row_is_changed_field_by_field(data, team):
     write(data, "tables/standards.toml", "[wip-limit]\nlimit = 1\n")
     loaded = config.load({"team@m": team})
     assert "At most 1 cards" in " ".join(loaded.standards("card-plan"))
+    assert loaded.tables["standards"]["wip-limit"]["statuses"] == ["in-progress", "review"]
     assert loaded.owners["standards", "wip-limit"] == "the user"
 
 
@@ -108,9 +109,77 @@ def test_a_row_can_be_added_turned_off_and_moved(data):
     assert loaded.problems == []
 
 
-def test_a_row_can_go_before_one_added_after_it(data):
-    write(data, "tables/tags.toml", '[a]\ntext = "A"\nbefore = "b"\n\n[b]\ntext = "B"\n')
-    assert list(config.load().tables["tags"])[-2:] == ["a", "b"]
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[a]\ntext = "A"\nbefore = "b"\n[b]\ntext = "B"\n[c]\ntext = "C"\n',
+        '[c]\ntext = "C"\n[a]\ntext = "A"\nbefore = "b"\n[b]\ntext = "B"\nbefore = "c"\n',
+        '[c]\ntext = "C"\n[b]\ntext = "B"\nbefore = "c"\n[a]\ntext = "A"\nbefore = "b"\n',
+        '[c]\ntext = "C"\n[a]\ntext = "A"\nbefore = "c"\n[b]\ntext = "B"\nbefore = "c"\n',
+    ],
+)
+def test_rows_that_move_together_end_up_in_order(data, text):
+    write(data, "tables/tags.toml", text)
+    loaded = config.load()
+    assert list(loaded.tables["tags"])[-3:] == ["a", "b", "c"]
+    assert loaded.problems == []
+
+
+def test_the_last_add_on_listed_wins_over_the_first(data, tmp_path):
+    for name, limit in (("one", 3), ("two", 4)):
+        table = f"[wip-limit]\non = true\nlimit = {limit}\n"
+        write(tmp_path / name, "worklog/tables/standards.toml", table)
+    both = {"rules@one": tmp_path / "one", "rules@two": tmp_path / "two"}
+    loaded = config.load(both)
+    assert loaded.tables["standards"]["wip-limit"]["limit"] == 4
+    assert loaded.owners["standards", "wip-limit"] == "the rules@two add-on"
+
+
+def test_the_statuses_a_standard_covers_are_shown_by_name(data):
+    write(
+        data,
+        "tables/statuses.toml",
+        '[review]\non = false\n[dev]\nname = "Dev Testing"\n[uat]\nname = "UAT"\n',
+    )
+    write(
+        data,
+        "tables/standards.toml",
+        '[wip-limit]\non = true\nstatuses = ["in-progress", "review", "dev", "uat"]\n',
+    )
+    loaded = config.load()
+    assert "status In Progress, Dev Testing or UAT." in " ".join(loaded.standards())
+    assert loaded.problems == []
+
+
+@pytest.mark.parametrize("layer", ["user", "add-on"])
+def test_a_standard_can_be_reworded_without_its_number(data, team, layer):
+    text = '[wip-limit]\non = true\ntext = "One card at a time."\n'
+    if layer == "user":
+        write(data, "tables/standards.toml", text)
+    else:
+        write(team, "worklog/tables/standards.toml", text)
+    loaded = config.load({"team@m": team} if layer == "add-on" else {})
+    assert "One card at a time." in loaded.standards()
+    assert loaded.problems == []
+
+
+def test_double_braces_are_plain_ones(data):
+    write(data, "tables/standards.toml", '[mine]\ntext = "Branches are {{card}}-{{title}}."\n')
+    loaded = config.load()
+    assert "Branches are {card}-{title}." in loaded.standards()
+    assert loaded.problems == []
+
+
+def test_a_standard_can_name_an_add_ons_skill(data, team):
+    (team / "skills" / "team-deploy").mkdir(parents=True)
+    write(team, "worklog/tables/standards.toml", '[x]\ntext = "X"\nskills = ["team-deploy"]\n')
+    assert config.load({"team@m": team}).problems == []
+
+
+def test_hidden_files_are_not_tables(data):
+    write(data, "tables/._standards.toml", "x")
+    write(data, "tables/notes.md", "x")
+    assert config.load().problems == []
 
 
 def test_a_standard_with_no_skills_goes_to_every_skill(data):
@@ -132,13 +201,30 @@ def test_a_standard_with_no_skills_goes_to_every_skill(data):
         ("settings.toml", "idle_min = ", "couldn't read"),
         ("tables/standard.toml", "", "there's no table called standard"),
         ("tables/standards.toml", "[wip-limit]\nlimt = 3", "sets limt, which its text"),
+        ("tables/standards.toml", "[wip-limit]\nlimit = '3'", "limit has to be a whole number"),
+        ("tables/standards.toml", "[x]\ntext = 3", "text has to be text"),
+        ("tables/standards.toml", "[silent-cards]\nskills = ['daily-warp']", "there: daily-warp"),
+        ("tables/standards.toml", "[silent-cards]\nstatuses = ['reviw']", "there: reviw"),
+        ("tables/statuses.toml", "[review]\nwipe = 1", "no field called wipe"),
+        ("tables/tags.toml", "[focus]\nlimit = 1", "no field called limit"),
+        ("tables/tags.toml", '["focus!"]\ntext = "x"', "focus! isn't a row"),
+        ("standards.toml", "[wip-limit]\non = true", "move it into tables/"),
         ("tables/standards.toml", "[wip-limit]\nonn = true", "no field called onn"),
         ("tables/standards.toml", '[wip-limit]\non = "yes"', "on has to be true or false"),
         ("tables/standards.toml", "[wip-limits]\non = true", "a new row needs text"),
         ("tables/standards.toml", "on = true", "on isn't a row"),
         ("tables/tags.toml", '["My Tag"]\ntext = "x"', "My Tag isn't a row"),
         ("tables/tags.toml", '[focus]\nbefore = "nope"', "can't go before nope"),
-        ("tables/tags.toml", '[focus]\nbefore = "focus"', "can't go before focus"),
+        (
+            "tables/tags.toml",
+            '[focus]\nbefore = "focus"',
+            "can't place focus: `before` goes in a circle",
+        ),
+        (
+            "tables/tags.toml",
+            '[focus]\nbefore = "lunch"\n[lunch]\nbefore = "focus"',
+            "can't place focus, lunch",
+        ),
         ("tables", "not a folder", "couldn't read"),
     ],
 )
@@ -149,16 +235,31 @@ def test_a_mistake_is_said_and_the_defaults_stay(data, limit_setting, name, text
     assert len(loaded.problems) == 1
     assert problem in loaded.problems[0]
     assert loaded.settings == before.settings
-    for table in config.REQUIRED:
-        assert loaded.standards() == before.standards()
-        assert set(before.tables[table]) <= set(loaded.tables[table])
+    if "there: " in problem:  # a name that isn't there is kept, and matches nothing
+        return
+    assert loaded.owners == before.owners
+    for table, rows in before.tables.items():
+        assert list(loaded.tables[table].items()) == list(rows.items())  # the order too
 
 
 def test_a_new_standard_missing_its_number_is_said(data):
     write(data, "tables/standards.toml", '[x]\ntext = "{n} a day"\n')
     loaded = config.load()
-    assert loaded.problems == ["standards: x needs a number called n"]
+    assert len(loaded.problems) == 1
+    assert "the x standard (the user) uses {n} in its text but doesn't set n" in loaded.problems[0]
     assert "{n} a day" in loaded.standards()
+
+
+def test_a_standard_with_no_status_left_is_said(data):
+    write(data, "tables/statuses.toml", "[in-progress]\non = false\n[review]\non = false\n")
+    assert config.load().problems == []  # both standards that name them are off
+    write(data, "tables/standards.toml", "[wip-limit]\non = true\n")
+    assert config.load().problems == ["the wip-limit standard (the user) has no status that's on"]
+
+
+def test_an_add_on_with_nothing_for_worklog_is_said(data, tmp_path):
+    (tmp_path / "other").mkdir()
+    assert "adds nothing" in config.load({"other@m": tmp_path / "other"}).problems[0]
 
 
 def test_the_rest_of_a_row_with_a_mistake_still_counts(data):
@@ -178,16 +279,45 @@ def test_an_add_on_cannot_bring_in_add_ons(team):
 # ---- add-ons that aren't there ----
 
 
-def test_a_change_to_the_row_of_an_add_on_that_is_off_is_no_mistake(data, monkeypatch):
-    """The add-on can be off in this project only; the change waits for it."""
-    write(data, "settings.toml", 'addons = ["team@m"]\n')
-    write(data, "tables/standards.toml", "[team-rule]\non = false\n")
+@pytest.mark.parametrize(
+    "others",
+    [pytest.param([], id="it's the only one"), pytest.param(["on@m"], id="another is on")],
+)
+def test_changes_for_an_add_on_that_is_off_wait_for_it(data, team, monkeypatch, capsys, others):
+    """It can be off in this project only. `settings list` shows them, in case of a typo."""
+    (team / "worklog" / "skills").mkdir()
+    write(data, "settings.toml", f"addons = {[*others, 'team@m']}\n")
+    write(data, "tables/standards.toml", "[team-rule]\nlimit = 4\n")
     write(data, "tables/tags.toml", '[mine]\ntext = "Mine."\nbefore = "team-tag"\n')
-    monkeypatch.setattr(addons, "for_session", lambda names: {})
+    monkeypatch.setattr(addons, "for_session", lambda names: dict.fromkeys(others, team))
     loaded = config.load()
     assert loaded.problems == []
     assert "team-rule" not in loaded.tables["standards"]
     assert "mine" in loaded.tables["tags"]
+    cli.main(["settings", "list"])
+    unused = capsys.readouterr().out.split("# Not in use")[1]
+    assert all(name in unused for name in ("team@m", "team-rule", "team-tag"))
+
+
+def test_typos_are_said_when_every_add_on_is_on(data, team, monkeypatch):
+    (team / "worklog" / "skills").mkdir()
+    write(data, "settings.toml", 'addons = ["team@m", "team@m"]\n')
+    write(data, "tables/standards.toml", "[wip-limits]\non = true\n")
+    monkeypatch.setattr(addons, "for_session", lambda names: dict.fromkeys(names, team))
+    loaded = config.load()
+    assert "wip-limits isn't in the standards table" in loaded.problems[0]
+    assert loaded.waiting == []
+
+
+@pytest.mark.parametrize("text", ['addons = "team@m"', "addons = [1]", 'addons = ["team"]', "x ="])
+def test_a_mistake_in_the_list_is_the_only_one_said(data, text):
+    """Which rows are an add-on's isn't known then."""
+    write(data, "settings.toml", text)
+    write(data, "tables/standards.toml", "[team-rule]\non = false\n")
+    loaded = config.load()
+    assert len(loaded.problems) == 1
+    assert "settings.toml" in loaded.problems[0]
+    assert "team-rule" in loaded.waiting[0]
 
 
 def test_add_ons_that_could_not_be_checked_are_a_problem(data, monkeypatch):
@@ -224,13 +354,26 @@ def test_settings_get_a_value(data, capsys, name, expected):
     assert capsys.readouterr().out == f"{expected}\n"
 
 
+def test_settings_get_shows_accents_as_written(data, capsys):
+    write(data, "tables/tags.toml", '[cafe]\ntext = "Café"\n')
+    cli.main(["settings", "get", "tags.cafe.text"])
+    assert capsys.readouterr().out == '"Café"\n'
+
+
+def test_settings_get_a_row_is_only_that_row(data, capsys):
+    assert cli.main(["settings", "get", "statuses.blocked"]) == 0
+    out = capsys.readouterr().out
+    assert tomllib.loads(out) == {"blocked": config.load().tables["statuses"]["blocked"]}
+    assert not out.endswith("\n\n")
+
+
 def test_settings_get_a_table_is_toml(data, capsys):
     """Built from the same types, so it can be pasted into the user's own file."""
     assert cli.main(["settings", "get", "statuses"]) == 0
     assert tomllib.loads(capsys.readouterr().out) == config.load().tables["statuses"]
 
 
-@pytest.mark.parametrize("name", ["nope", "standards.nope", "standards.wip-limit.nope", "addons.x"])
+@pytest.mark.parametrize("name", ["nope", "standards.nope", "statuses.review.gate", "addons.x"])
 def test_settings_get_something_that_is_not_there(data, capsys, name):
     assert cli.main(["settings", "get", name]) == 1
     captured = capsys.readouterr()

@@ -1,5 +1,5 @@
 # The card workflow, in order. `comment` is what the comment on entering a status says,
-# `gate` what must be true first, and `wip` marks the statuses that count as in flight.
+# and `gate` what must be true first. A standard names the statuses it covers itself.
 
 [to-do]
 name = "To Do"
@@ -8,7 +8,6 @@ comment = "When it's planned to start, and what it waits on."
 [in-progress]
 name = "In Progress"
 comment = "The plan and the due date, if the card doesn't have them yet."
-wip = true
 
 [blocked]
 name = "Blocked"
@@ -18,7 +17,6 @@ comment = "What's in the way, and who or what can clear it. On leaving, what cle
 [review]
 name = "Review"
 comment = "What changed, how it was tested, and who's reviewing."
-wip = true
 
 [done]
 name = "Done"

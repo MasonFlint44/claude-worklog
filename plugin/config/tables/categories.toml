@@ -1,28 +1,29 @@
-# Where time goes. The first one that fits is used, so order matters.
+# Where time goes. The first one that fits is used, so order matters: `work` is broad, and
+# comes after the ones it would otherwise take from.
 
 [meetings]
-text = "On the calendar with others."
+text = "A meeting or call with others, planned or not."
 
 [break]
 text = "Lunch or a break."
 
 [reviews]
-text = "Reviewing someone's PR."
-
-[work]
-text = "For a card, a project, or team work the user is part of."
-
-[support]
-text = "Something someone else needs."
+text = "Reviewing someone else's work: a PR, other code, or a design."
 
 [process]
-text = "Planning or recording one's own work."
+text = "Planning and recording the user's days, and looking after worklog: the day plan, the wraps, setup, settings, data, doctor, migrations, and changes to the plugin or an add-on that aren't on a card."
 
 [learning]
-text = "Training, reading and hack days."
+text = "Training, reading and trying things out, when it isn't for a particular piece of work."
 
 [admin]
-text = "Upkeep of one's own work: standup, email, tickets with no card."
+text = "Paperwork and everyday messages, when they aren't about a particular piece of work: email, the standup, timesheets, expenses, access requests, training sign-ups."
+
+[work]
+text = "Work that's the user's to get done, alone or with others, with a card or not."
+
+[support]
+text = "Helping with work that's someone else's to get done: a question, a request, a problem."
 
 [other]
 text = "Known, but fits none of these."

@@ -10,7 +10,7 @@ done = "It's released, it works there, and the people who use it have been told.
 name = "Bug fix"
 text = "Something is broken."
 needs = "The cause, and a test that fails before the fix and passes after."
-done = "It's released, and the problem no longer happens."
+done = "It's released, the problem no longer happens, and whoever reported it or was affected has been told."
 
 [ops]
 name = "Ops"
@@ -18,11 +18,17 @@ text = "The plumbing under a system: infrastructure, upgrades, access, alerts."
 needs = "A check before release, and a way to undo it."
 done = "It's live and working, and whoever depends on it has been told."
 
+[maintenance]
+name = "Maintenance"
+text = "Refactors, tests, docs and build tooling: nothing changes for the people who use it."
+needs = "The tests still pass, and what it was meant to improve is shown working."
+done = "It's merged and shown working, and released if it ships."
+
 [investigation]
 name = "Investigation"
 text = "A question, with a fixed amount of time to answer it."
 needs = "The question and the time allowed."
-done = "The answer is written down, and each finding worth doing is on its own card."
+done = "The answer is written down, whoever asked has it, and each finding worth doing is on its own card."
 
 [tracking]
 name = "Tracking"

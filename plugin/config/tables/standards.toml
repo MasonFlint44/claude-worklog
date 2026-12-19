@@ -1,20 +1,22 @@
 # Practices worklog holds the user's work to. Each skill is given the ones that are on and
-# name it in `skills`; one with no `skills` goes to every skill. A number in a standard is
-# a field of its own, used in the text as {field}.
+# name it in `skills`; one with no `skills` goes to every skill. The text can use any number
+# the standard has, as {name}, and its `statuses` by name, as {statuses}.
 
 [date-in-answers]
 text = "An answer to \"when\" gives a specific date, not \"soon\" or \"next week\". With no date yet, it says what the date waits on, or when it will be set."
-skills = ["daily-standup", "daily-wrap", "weekly-wrap", "card-plan", "card-update", "meeting-prep", "meeting-debrief", "time-off", "deploy-prep", "deploy"]
+skills = ["daily-standup", "daily-wrap", "weekly-wrap", "card-plan", "card-update", "meeting-prep", "meeting-debrief", "time-off", "deploy-prep", "deploy", "report"]
 
 [silent-cards]
 on = false
-text = "A card in progress never goes more than {days} working days in a row without a note."
+text = "A card with the status {statuses} never goes more than {days} working days in a row without a note."
+statuses = ["in-progress", "review"]
 days = 2
 skills = ["daily-plan", "daily-wrap", "card-update", "report"]
 
 [wip-limit]
 on = false
-text = "At most {limit} cards in flight at once. `worklog settings get statuses` marks the statuses that count with `wip`."
+text = "At most {limit} cards at once have the status {statuses}."
+statuses = ["in-progress", "review"]
 limit = 2
 skills = ["daily-plan", "daily-wrap", "card-plan", "card-update"]
 

@@ -16,3 +16,15 @@ def read(path: Path, problems: list[str]) -> str:
     except UnicodeDecodeError:
         problems.append(f"couldn't read {path} (it isn't UTF-8 text)")
     return ""
+
+
+def names(folder: Path, problems: list[str]) -> set[str]:
+    """What's in the folder, empty when there's none, without the hidden files that editors
+    and macOS leave."""
+    try:
+        return {path.name for path in folder.iterdir() if not path.name.startswith(".")}
+    except FileNotFoundError:
+        return set()
+    except OSError as error:
+        problems.append(f"couldn't read {folder} ({error.strerror})")
+        return set()

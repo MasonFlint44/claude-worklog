@@ -101,7 +101,7 @@ def test_a_skill_gets_the_standards_that_are_on_and_name_it(data):
     text = guide.text("card-plan")
     assert "offer what would meet it" in text
     assert "gives a specific date" in text
-    assert "At most 3 cards" in text
+    assert "At most 3 cards at once have the status In Progress or Review." in text
     assert "working days in a row" not in text  # silent-cards, off
     assert "At most 3 cards" not in guide.text("pr-review")
 

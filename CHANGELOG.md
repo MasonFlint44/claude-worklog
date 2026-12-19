@@ -4,7 +4,8 @@
 
 - Settings and tables, each with defaults that an add-on and then the user can change: in
   the data folder, `settings.toml` and `tables/<table>.toml` hold only the changes. A
-  mistake in one is reported, and the default stays.
+  mistake in one is reported, and the default stays. What may belong to an add-on that's off
+  is shown by `worklog settings list` instead.
 - The tables: standards, the card workflow, card kinds, time categories and tags.
 - Skills get the standards that are on and apply to them. One starts on: an answer to
   "when" gives a date. The WIP limit, the silent-card limit and "cards only move forward"

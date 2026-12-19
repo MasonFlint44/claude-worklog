@@ -1,11 +1,11 @@
 # Extra labels on time. Worklog works out the `computed` ones; the others are recorded.
 
 [focus]
-text = "Inside a planned focus block."
+text = "An hour or more on one task, with no switch, break or meeting."
 computed = true
 
 [unplanned]
-text = "On no planned block."
+text = "On something that wasn't in the day plan."
 computed = true
 
 [lunch]
@@ -17,7 +17,7 @@ text = "Outside the working day."
 computed = true
 
 [testing]
-text = "Testing a change."
+text = "Finding out whether a change works: trying it out, running tests, or writing and running a script to check it, even one that's kept. Writing a change's automated tests is part of building it, and so are test runs along the way."
 
 [comms]
 text = "Slack, email, posts and write-ups for others."
