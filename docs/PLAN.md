@@ -43,17 +43,18 @@ happens outside this repository, and none of its data comes here.
    - The data folder is found in an eval run, where `WORKLOG_HOME` and user settings
      don't exist: the default folder is used.
    - Add-on discovery works for an installed plugin and a `--plugin-dir` copy.
-3. **Shared guide and customization.** The ground rules every skill loads: draft and
-   never post unless asked; one yes covers one write, and the write is read back; drafts
-   don't mention worklog; never make up a value (a missing one is a "needs: …"
-   placeholder); read live values where they live; compute dates; never guess the time
-   (worklog's commands read the clock themselves; Claude runs `date` before writing or
-   reasoning about one); prefer a dated addendum for anything already shared, otherwise
-   edit freely; write decisions down when made; when a request would break a standard,
-   say so plainly and offer what would meet it; a failed or "couldn't check" result is
-   never read as clean; from the calendar, read only titles, times and the user's
-   response, and a private event is "busy". Plus per-skill extra-instructions files and
-   replacing a guide.
+3. **Shared guide and customization.** The ground rules every skill loads: draft, and
+   write nothing others would see unless the user asks; one yes covers one write, and
+   the write is read back; drafts don't mention worklog; never make up a value (a
+   missing one is a "needs: …" placeholder); read live values where they live; compute
+   dates; never guess the time (worklog's commands read the clock themselves; Claude
+   runs `date` before writing or reasoning about one); prefer a dated addendum for
+   anything already shared, otherwise edit freely; write decisions down when made; when
+   a request would break a standard, say so plainly and offer what would meet it; a
+   failed or "couldn't check" result is never read as clean or worked around; read the
+   calendar as needed but keep little of it, with a private event just "busy"; the
+   user's settings, standards and instruction files change only on a yes. Plus per-skill
+   extra-instructions files and replacing a guide.
 4. **Config and tables.** TOML in layers (defaults → add-ons → user); settings with
    type, default and description, and "why" and "since" on user changes; tables with
    stable row ids (add, change, turn off); categories, tags and standards (core ships a

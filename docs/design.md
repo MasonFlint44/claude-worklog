@@ -169,8 +169,10 @@ has chosen.
 
 - Before the data folder is pushed, its commits are scanned by gitleaks, and checked
   for anything recorded from an ignored folder.
-- From the calendar, only titles, times and the user's response are read; a private
-  event is "busy".
+- The calendar is read as needed, but little of it is kept: the title, times, the user's
+  response, the people when they matter, and at most a sentence on what the meeting is
+  about. A description's text isn't copied, and its links and passcodes are never saved or
+  shared. A private event is "busy".
 - Setup adds "ask first" permission rules for writes to Slack, Jira and any system an
   add-on names.
 
