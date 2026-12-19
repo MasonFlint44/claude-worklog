@@ -103,9 +103,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   4. planning and wrapping up the user's days, and looking after worklog → `process`; a
      change to the plugin or an add-on that's on a card is `work`
   5. training, reading, trying things out → `learning`
-  6. paperwork and everyday messages (email, the standup, expenses) → `admin`
-  7. work that's the user's to get done, with a card or not → `work`
-  8. helping with work that's someone else's to get done → `support`
+  6. helping with work that's someone else's to get done → `support`
+  7. paperwork and everyday messages (email, the standup, expenses) → `admin`
+  8. work that's the user's to get done, with a card or not → `work`
   9. known but fitting none of these → `other` (flagged when it grows)
   10. unknown → `untracked`
 
@@ -135,7 +135,8 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 - Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
   per row. An add-on and the user write only what they change. The reason for a change is
   a comment, and git has its date.
-- A mistake in a file is reported, and what it would have changed stays as it was. While a
+- A mistake in a file is reported, and what it would have changed stays as it was. The
+  exception is a misspelled skill or status, where the list is used as written. While a
   listed add-on is off, a name worklog doesn't know may be that add-on's, so it
   isn't called a mistake; `worklog settings list` shows it.
 - Nothing is cached: reading the files takes under a tenth of a second.

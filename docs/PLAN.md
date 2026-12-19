@@ -214,6 +214,8 @@ happens outside this repository, and none of its data comes here.
 
 ## After 0.1.0, outside this repo
 
-- The author's team add-on, in its own private marketplace, depending on worklog.
+- The author's team add-on, in its own private marketplace, depending on worklog. An add-on
+  that changes another's rows works only when settings list the other one first; the add-on
+  skeleton documents that or the message says it.
 - The author's switchover from the previous setup: the final import, then a week where
   the old setup can be turned back on.
