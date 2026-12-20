@@ -72,10 +72,14 @@ Principles:
   migration holds the same lock: a sync from any version, old sessions included, must not
   commit a folder that's half migrated.
 - Offline, commits wait for the next sync that gets through.
-- When the remote has commits that aren't here, git works out the two combined without
-  touching the files. Without a conflict, they're brought in and pushed. With one, nothing
-  changes and the user is told; nothing is ever forced. Commits that change `format.json`
-  are left for the user too, since git could combine old and new formats without a conflict.
+- When the remote has commits that aren't here, they're brought in and pushed if no file was
+  changed on both sides. Files are taken whole. Git merging two versions of a log, or taking
+  one session's for another's that was renamed, could put an entry where it doesn't belong.
+- Otherwise nothing changes and the user is told; nothing is ever forced. The same goes when
+  either side changed `format.json`, since old and new formats would mix, and when the
+  remote's history was rewritten, since what was taken out would come back.
+- Stopping a sync stops git too, before the locks are let go. While git replaces files it
+  holds the locks itself, so they last until it's done even if worklog is killed.
 - It commits only when the data folder is a repository of its own. Inside another, such as
   the user's dotfiles, the log would end up there.
 - It never waits for an answer, such as a password, and ignores the user's hooks, commit
