@@ -96,6 +96,11 @@ Principles:
   and reading entries says some are missing. The user gets one line when it's done; a failure
   says what still works and what to do, and `/worklog:migrate` retries, or asks when a
   migration needs a decision.
+- A file or folder in the data folder can be a link, such as settings kept with the user's
+  dotfiles. Links are followed, never replaced or moved: a relative one would break in
+  `migrate/`.
+- Nothing saves a path into `migrate/`, where files don't stay. Records name each other by
+  day, session or card. Notes do link to files, so a migration keeps their names.
 - A short lock covers finding where to write and writing there, so a file can't move in
   between. Sessions wait two seconds for it, so nothing may hold it longer: rename under it,
   convert outside it. It's why the hooks are Python: shell on macOS has no such lock.
