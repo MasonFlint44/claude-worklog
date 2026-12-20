@@ -4,7 +4,8 @@
 
 Each session has its own file, so sessions never write to the same one. The date is the
 calendar's, so recording needs no settings; which workday a late night belongs to is worked
-out when it's read. What was typed is never kept, only when and where.
+out when it's read. Times are to the millisecond, so no two lines are the same and a
+migration can tell what it has already put back. What was typed is never kept, only when and where.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ def add(
     if not SESSION.fullmatch(session):
         raise ValueError(f"{session!r} isn't a session id")
     now = now or clock.now()
-    entry = {"time": now.isoformat(timespec="seconds"), "kind": kind, "folder": folder}
+    entry = {"time": now.isoformat(timespec="milliseconds"), "kind": kind, "folder": folder}
     entry.update((name, value) for name, value in about.items() if value is not None)
     with data.locked(root):
         if not recording.load(root).allows(folder):  # under the lock: it may have just changed
@@ -41,16 +42,17 @@ def read(root: Path, day: date, day_starts: str, problems: list[str]) -> list[di
     """The workday's entries from every session, in order, with `time` as a datetime and the
     `session` each came from."""
     found = []
-    if data.set_aside(root, "entries"):
-        problems.append(f"some entries are in {root / 'migrate'}, so they're missing here")
-    for name in (day.isoformat(), (day + timedelta(days=1)).isoformat()):
-        folder = data.folder(root, "entries") / name
-        for path in sorted(folder / name for name in files.names(folder, problems)):
-            if path.suffix != ".jsonl":
-                continue
-            for entry in files.read_lines(path, problems, times=("time",)):
-                if "time" not in entry:
-                    problems.append(f"an entry in {path} has no time: {entry}")
-                elif clock.workday(entry["time"], day_starts) == day:
-                    found.append({**entry, "session": path.stem})
+    with data.locked(root):  # so a migration can't move files halfway through
+        if data.set_aside(root, "entries"):
+            problems.append(f"some entries are in {root / 'migrate'}, so they're missing here")
+        for name in (day.isoformat(), (day + timedelta(days=1)).isoformat()):
+            folder = data.folder(root, "entries") / name
+            for path in sorted(folder / name for name in files.names(folder, problems)):
+                if path.suffix != ".jsonl":
+                    continue
+                for entry in files.read_lines(path, problems, times=("time",)):
+                    if "time" not in entry:
+                        problems.append(f"an entry in {path} has no time: {entry}")
+                    elif clock.workday(entry["time"], day_starts) == day:
+                        found.append({**entry, "session": path.stem})
     return sorted(found, key=lambda entry: entry["time"])

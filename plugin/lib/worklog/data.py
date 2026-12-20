@@ -62,7 +62,7 @@ def version(root: Path, kind: str) -> int:
     path = root / paths.FORMAT
     try:
         found = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise DataError(f"couldn't read {path} ({error})") from error
     version = found.get(kind, 1) if isinstance(found, dict) else None
     if type(version) is not int or version < 1:
@@ -80,6 +80,10 @@ def check(root: Path, kind: str) -> None:
         )
     if theirs < mine:
         raise DataError(f"the {kind} in {root} are in an older format and need migrating")
+    if kind != "entries" and set_aside(root, kind):
+        # They'd look empty, and what's saved now would be lost when they're put back. Entries
+        # can still be added; reading them says what's missing.
+        raise DataError(f"the {kind} in {root} are being migrated, so they can't be used yet")
 
 
 def problems(root: Path) -> list[str]:
@@ -106,7 +110,8 @@ def folder(root: Path, kind: str, *, adding: bool = False) -> Path:
 
 
 def set_aside(root: Path, kind: str) -> bool:
-    """Whether any of that kind are in migrate/, waiting to be put back."""
+    """Whether any of that kind are in migrate/, in a folder named <kind>-…, waiting to be
+    put back."""
     return any((root / "migrate").glob(f"{kind}-*"))
 
 

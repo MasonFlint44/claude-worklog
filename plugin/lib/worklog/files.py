@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import errno
 import json
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+TEXT = re.compile(rb'"(?:[^"\\]|\\.)*(?:"|\\?$)')  # in JSON, up to the end if it's cut off
 
 
 def read(path: Path, problems: list[str]) -> str:
@@ -76,9 +79,10 @@ def append_lines(path: Path, rows: Iterable[dict[str, Any]]) -> None:
 
 
 def cut_off(line: bytes) -> bool:
-    """Whether a file's last line was left by a crash: its braces never close. A typo in a
-    whole line isn't that, and is kept for the user to fix."""
-    return row_in(line) is None and line.count(b"{") > line.count(b"}")
+    """Whether a file's last line was left by a crash: its braces, outside any text, never
+    close. A typo in a whole line isn't that, and is kept for the user to fix."""
+    bare = TEXT.sub(b"", line)
+    return bare.count(b"{") > bare.count(b"}")
 
 
 def read_lines(

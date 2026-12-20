@@ -7,8 +7,8 @@ from datetime import date, datetime, time, timedelta
 
 
 def now() -> datetime:
-    """To the second, with the offset, so it stays right when the user travels."""
-    return datetime.now().astimezone().replace(microsecond=0)
+    """With the offset, so it stays right when the user travels."""
+    return datetime.now().astimezone()
 
 
 def workday(moment: datetime, day_starts: str) -> date:

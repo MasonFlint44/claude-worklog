@@ -55,7 +55,7 @@ def load(root: Path) -> Recording:
     path = root / FILE
     try:
         found = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise stopped(path, str(error)) from error
     on, ignored = found.get("on"), found.get("ignored")
     if not isinstance(on, bool):

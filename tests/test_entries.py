@@ -222,6 +222,41 @@ def test_a_typo_in_the_last_line_is_said_and_never_removed(root):
     assert len(entries.read(root, DAY, "06:00", [])) == 2
 
 
+@pytest.mark.parametrize(
+    "typo",
+    ['{"time": "x", "text": "a { in it",}', '{"time": "2026-03-10T10:01:00-05:00", "a": "{"}'],
+)
+def test_braces_in_text_do_not_make_a_line_look_cut_off(root, typo):
+    add(root)
+    path = root / "entries" / "2026-03-10" / "s1.jsonl"
+    path.write_text(path.read_text() + typo)
+    add(root, now=at("10:05"))
+    assert path.read_text().splitlines()[1] == typo
+
+
+def test_a_line_cut_off_anywhere_is_known(root):
+    line = json.dumps({"time": "x", "changes": [{"what": 'a }} \\" { "b"', "n": {"m": 1}}]})
+    assert not files.cut_off(line.encode())
+    assert all(files.cut_off(line[:end].encode()) for end in range(1, len(line)))
+
+
+def test_a_cut_off_line_that_is_not_the_last_is_said(root):
+    add(root)
+    path = root / "entries" / "2026-03-10" / "s1.jsonl"
+    path.write_text('{"time": "2026\n' + path.read_text())
+    problems = []
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
+    assert problems == [f"couldn't read line 1 of {path}"]
+
+
+def test_entries_in_the_same_second_are_different_lines(root):
+    for _ in range(3):
+        entries.add(root, "s1", "typed", "/work")
+        time.sleep(0.002)
+    [path] = (root / "entries").glob("*/s1.jsonl")
+    assert len(set(path.read_text().splitlines())) == 3
+
+
 def test_a_last_line_with_no_line_end_is_kept(root):
     add(root)
     path = root / "entries" / "2026-03-10" / "s1.jsonl"

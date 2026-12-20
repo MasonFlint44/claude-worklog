@@ -42,6 +42,8 @@ def test_a_new_folder_is_private_and_at_the_current_versions(root):
     assert json.loads((root / "format.json").read_text()) == {"about": data.ABOUT, **data.KINDS}
     assert data.problems(root) == []
     assert root.stat().st_mode & 0o077 == 0
+    with data.locked(root):
+        assert (root / ".lock").stat().st_mode & 0o077 == 0
     assert (root / ".gitignore").read_text() == ".lock\n"
 
 
@@ -153,6 +155,32 @@ def test_an_older_session_does_not_read_newer_settings(root):
     assert "restart this session" in guide.text("daily-plan")
 
 
+def test_plans_and_settings_set_aside_cannot_be_used_until_they_are_back(root):
+    """A migration was stopped partway: they'd look empty, and a save would be lost."""
+    now = datetime.fromisoformat("2026-03-10T08:00:00").astimezone()
+    plans.save(root, DAY, sample_data.PLAN, "06:00", now)
+    (root / "settings.toml").write_text('day_starts = "04:00"\n')
+    (root / "migrate" / "settings-1-x").mkdir(parents=True)
+    (root / "plans").rename(root / "migrate" / "plans-1-x")
+    (root / "settings.toml").rename(root / "migrate" / "settings-1-x" / "settings.toml")
+    with pytest.raises(data.DataError, match="being migrated"):
+        plans.save(root, DAY, sample_data.PLAN, "06:00", now)
+    assert cli.main(["plan", "2026-03-10"]) == 1
+    assert "the settings" in config.load().problems[0]
+    assert "being migrated" in cli.session_text()
+    assert add(root)
+    problems = []
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
+    assert problems == []
+
+
+@pytest.mark.parametrize("name", ["format.json", "recording.toml"])
+def test_a_file_nested_too_deeply_is_said(root, name):
+    text = "[" * 100_000 if name == "format.json" else "on = " + "[" * 100_000
+    (root / name).write_text(text)
+    assert "Tell the user" in cli.session_text()
+
+
 # ---- the lock ----
 
 
@@ -184,6 +212,18 @@ def while_locked(root, waiting, change):
         change()
     thread.join()
     assert failed == []
+
+
+def test_reading_waits_for_files_that_are_being_moved(root):
+    add(root)
+    found, problems = [], []
+    while_locked(
+        root,
+        lambda: found.extend(entries.read(root, DAY, "06:00", problems)),
+        lambda: ((root / "migrate").mkdir(), (root / "entries").rename(root / "migrate/entries-x")),
+    )
+    assert found == []
+    assert "they're missing here" in problems[0]
 
 
 def test_an_entry_that_waited_goes_where_the_format_now_says(root):
