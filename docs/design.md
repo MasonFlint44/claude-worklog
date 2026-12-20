@@ -66,24 +66,33 @@ Principles:
 
 ### Changing the format
 
-- `format.json` holds a version for each kind of file. A session uses the normal folder when
-  its version is the same, and `migrate/<kind>-<its version>/` when the folder's is newer:
-  it's a session still open from before an update. It can only add entries; for anything
-  else it asks to be restarted. So old and new formats never mix, and the folder a file is
-  in says its version. Every release relies on this rule, so it was there from the start.
-- A migration runs by itself, in the background, one session at a time:
-  1. commit the folder as it is;
-  2. under the lock, move the files of the kinds that change into `migrate/`, and update
-     `format.json`; new entries go in a fresh `entries/`;
-  3. convert them, and check that everything still loads;
-  4. put them back, joined with what was recorded meanwhile, commit, and delete the
-     `migrate/` folder. If an older session adds more, it comes back and is converted again.
-- After a crash or a failure the originals are still in `migrate/`, so the next run goes on
-  from there. Recording goes on meanwhile, and only the kinds that changed wait. The user
-  gets one line when it's done; a failure says what still works and what to do, and
-  `/worklog:migrate` retries, or asks when a migration needs a decision.
+- `format.json` holds a version for each kind of file. A session looks up only the kind it's
+  using, so anything else can be added to the file later.
+- One rule says where a session writes. When its version is the folder's, it uses the normal
+  folder. When it isn't, or it can't tell, it adds entries in `migrate/<kind>-<its version>/`
+  and does nothing else with that kind until the versions match. So:
+  - a session still open from before an update keeps recording, and asks to be restarted for
+    anything else;
+  - an updated session records before the folder is migrated, however long that takes;
+  - old and new formats never mix, and the folder a file is in says its version.
+
+  Every release relies on this rule, so it was there from the start.
+- A migration runs by itself, in the background, one session at a time, for the kinds that
+  changed:
+  1. Commit the folder as it is. If that fails, nothing has been touched.
+  2. Set the old files aside: under the lock, rename their folder to a name in `migrate/` that
+     no session writes to, and update `format.json`.
+  3. Convert them there and check that they load. This is outside the lock, so nothing waits.
+  4. Put them back under the lock, a file at a time, with any entries waiting in `migrate/`,
+     leaving out lines that are already there. Then delete what was set aside, and commit.
+- After a crash or a failure it runs again: what was set aside is still there, and a line
+  that's already back isn't added twice. An older session that adds more starts a new
+  `migrate/entries-<version>/`, which is put back the same way. The user gets one line when
+  it's done; a failure says what still works and what to do, and `/worklog:migrate` retries,
+  or asks when a migration needs a decision.
 - A short lock covers finding where to write and writing there, so a file can't move in
-  between. It's why the hooks are Python: shell on macOS has no such lock.
+  between. Sessions wait two seconds for it, so nothing may hold it longer: rename under it,
+  convert outside it. It's why the hooks are Python: shell on macOS has no such lock.
 - Add-ons have their own kinds. Each migration is tested on sample data in every older format.
 - History is added to rather than rewritten. Something already shared with someone is
   corrected with a dated addendum; anything else can be edited, since git keeps every

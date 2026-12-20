@@ -112,8 +112,9 @@ happens outside this repository, and none of its data comes here.
 12. **Message hook.** In Python, for the lock: time, session, folder, branch and kind
     (typed, task, agent), through `entries.add`, which skips ignored folders and obeys the
     recording switch; does nothing without a data folder; errors to a file. When nothing can
-    be recorded, the user is told on that message. A Stop hook records when Claude finished.
-    Tests for every kind of prompt, a scheduled one included, and a timing test.
+    be recorded, a folder that can't be written to included, the user is told on that
+    message. A Stop hook records when Claude finished. Tests for every kind of prompt, a
+    scheduled one included, and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
     and plugin tool names. Fixtures are captured, cleaned hook payloads.
@@ -149,7 +150,8 @@ happens outside this repository, and none of its data comes here.
     defaults that have since changed, a custom logging text whose default changed,
     add-ons listed but missing, `other` growing, unpushed commits, the calendar due for
     an update, and the plugin update check.
-21. **`settings`, `migrate`.** Migrations, as in `design.md`, Changing the format;
+21. **`settings`, `migrate`.** Migrations, as in `design.md`, Changing the format, tested by
+    stopping one at every step and running it again;
     `migrate` retries one that failed, or answers one that needs a decision.
 
 ## Phase 4: Daily loop
