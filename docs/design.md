@@ -82,9 +82,11 @@ Principles:
   1. Commit the folder as it is. If that fails, nothing has been touched.
   2. Set the old files aside: under the short lock, rename what changed (`entries/`, or for
      settings `settings.toml`, `tables/`, `guides/` and `skills/`) into a new folder in
-     `migrate/`, then update `format.json`. The folder's name starts with the kind, so every
-     version knows those files are missing, and is new each time, so no session writes there.
-  3. Convert them there and check that they load. This is outside the lock, so nothing waits.
+     `migrate/`, then update `format.json`. The folder's name starts with the kind and its
+     version, so every version knows those files are missing, and is new each time, so no
+     session writes there.
+  3. Convert them into another folder, made fresh each time, and check that they load. This
+     is outside the lock, so nothing waits.
   4. Put them back, with any entries waiting in `migrate/` from this version or an older one.
      Each file is put back and removed from `migrate/` under one hold of the lock, so nothing
      is added in between. Lines already there are left out, and a file is never written over.

@@ -120,11 +120,12 @@ happens outside this repository, and none of its data comes here.
     and plugin tool names. Fixtures are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
-15. **Session-start text and the logging skills.** Default, custom or off; the open
-    cards; the branch-naming line; the "log when asked" line; a decision recorded with
-    who made it, and only once the user has made it or passed it on as made; a notice
-    when a migration is waiting; sent again after compaction. The `log` and `logging`
-    skills. The first eval suite: what gets logged and what doesn't.
+15. **Session-start text and the logging skills.** Default, custom or off; in an ignored
+    folder, that nothing is recorded there; the open cards; the branch-naming line; the
+    "log when asked" line; a decision recorded with who made it, and only once the user has
+    made it or passed it on as made; a notice when a migration is waiting; sent again after
+    compaction. The `log` and `logging` skills. The first eval suite: what gets logged and
+    what doesn't.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
@@ -162,7 +163,8 @@ happens outside this repository, and none of its data comes here.
     settings); the board read compared with the ledger; the WIP limit and silent cards
     when those standards are on; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
-    meeting prep due.
+    meeting prep due. The command that saves a plan refuses an unknown category or a blank
+    name.
 23. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the time
     line, and questions about gaps and sessions with time but no notes; the checkpoint (do the hours left, at
     today's pace plus waits, still fit before the due date? If not, hold or move);
