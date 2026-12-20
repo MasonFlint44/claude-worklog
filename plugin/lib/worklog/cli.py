@@ -214,8 +214,11 @@ def run_sync(args: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     # Python's own way with these would leave git running, with the locks let go.
-    stops = (signal.SIGTERM, signal.SIGHUP)
-    before = {stop: signal.signal(stop, lambda number, _: sys.exit(128 + number)) for stop in stops}
+    before = {
+        number: signal.signal(number, lambda which, _: sys.exit(128 + which))
+        for number in (signal.SIGTERM, signal.SIGHUP)
+        if signal.getsignal(number) == signal.SIG_DFL  # not ignored, as under nohup
+    }
     try:
         if not if_due:
             print(sync.run(root, message, push=push))
@@ -227,8 +230,8 @@ def run_sync(args: list[str]) -> int:
         print(f"worklog: couldn't sync: {error}", file=sys.stderr)
         return 1
     finally:
-        for stop, handler in before.items():
-            signal.signal(stop, handler)
+        for number, handler in before.items():
+            signal.signal(number, handler)
     return 0
 
 

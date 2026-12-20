@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -158,7 +159,7 @@ def test_the_users_settings_for_other_repositories_do_not_get_in_the_way(
     (home / "settings").rename(home / ".gitconfig")
     add(root)
     said = sync.run(root, push=True)
-    assert said == "Committed 1 file; brought in changes from origin, and pushed"
+    assert said == "Committed 1 file; brought in changes from origin and pushed"
     assert (root / "notes.md").read_bytes() == b"one\ntwo\n"
     assert not (home / "ran").exists()
     (home / ".gitconfig").unlink()
@@ -356,14 +357,53 @@ def test_names_worklog_leaves_out_do_not_depend_on_the_folders_list(root):
     assert not [name for name in git(root, "ls-files").splitlines() if name.startswith(".sync")]
 
 
+def test_offline_with_nothing_to_push_is_no_failure(root, remote):
+    remote.rename(remote.with_name("away"))
+    said = sync.run(root, push=True)
+    assert said == "Nothing to commit; nothing to push, and couldn't reach origin"
+    assert sync.state(root).problem == ""
+
+
+def test_a_new_remote_gets_everything(root, remote, home):
+    git(home, "init", "-q", "--bare", "-b", "main", "new.git")
+    git(root, "remote", "set-url", "origin", str(home / "new.git"))
+    assert sync.run(root, push=True) == "Nothing to commit; pushed"
+    assert git(home / "new.git", "rev-parse", "main") == git(root, "rev-parse", "HEAD")
+
+
+def test_a_push_from_elsewhere_at_the_same_moment_is_not_overwritten(root, remote, monkeypatch):
+    add(root)
+    real = sync.git
+
+    def first(folder, *args, **more):
+        if args[0] == "push":
+            elsewhere(remote, write("x.md", "x"))
+        return real(folder, *args, **more)
+
+    monkeypatch.setattr(sync, "git", first)
+    with pytest.raises(sync.SyncError, match="git push failed"):
+        sync.run(root, push=True)
+    monkeypatch.setattr(sync, "git", real)
+    assert sync.run(root, push=True).endswith("brought in changes from origin and pushed")
+
+
 # ---- when the remote has more ----
+
+
+def test_changes_are_brought_in_with_nothing_to_push(root, remote):
+    elsewhere(remote, write("x.md", "x"))
+    said = sync.run(root, push=True)
+    assert said == "Nothing to commit; brought in changes from origin"
+    assert (root / "x.md").exists()
+    assert git(root, "rev-parse", "HEAD") == git(remote, "rev-parse", "main")
+    assert sync.run(root, push=True) == "Nothing to commit; nothing to push"
 
 
 def test_changes_that_do_not_conflict_are_brought_in_then_pushed(root, remote):
     elsewhere(remote, write("reference/notes.md", "From elsewhere\n"))
     add(root)
     said = sync.run(root, push=True)
-    assert said == "Committed 1 file; brought in changes from origin, and pushed"
+    assert said == "Committed 1 file; brought in changes from origin and pushed"
     assert (root / "reference" / "notes.md").read_text() == "From elsewhere\n"
     assert (root / "entries" / "2026-03-10" / "s1.jsonl").exists()
     assert git(root, "status", "--porcelain") == ""
@@ -427,6 +467,16 @@ def test_files_are_taken_whole_and_never_merged_line_by_line(root, remote):
     untouched(root, remote, r"both sides changed notes\.md")
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="file names there are always UTF-8")
+def test_a_file_name_that_is_not_text_can_be_shown(root, remote):
+    name = os.fsdecode(b"caf\xe9.md")
+    elsewhere(remote, write(name, "theirs"))
+    write(name, "mine")(root)
+    with pytest.raises(sync.SyncError) as raised:
+        sync.run(root, push=True)
+    assert "both sides changed caf" in str(raised.value).encode().decode()
+
+
 def test_a_file_there_and_a_folder_here_of_the_same_name(root, remote):
     elsewhere(remote, write("notes", "x"))
     write("notes/one.md", "x")(root)
@@ -457,17 +507,79 @@ def test_a_remote_that_never_had_this_history_is_said(root, home):
     untouched(root, home / "remote.git", "no history in common")
 
 
-def test_a_history_rewritten_elsewhere_does_not_come_back(root, remote):
-    """To take a secret out, say. Asking again changes nothing."""
+@pytest.fixture
+def secret(root, remote):
+    """One pushed, for a history to be rewritten without. Gives the clone to do it in."""
     write("secret.md", "x")(root)
     sync.run(root, push=True)
-    other = remote.parent / "other"
-    elsewhere(remote, write("y.md", "y"))
-    git(other, "reset", "-q", "--hard", "HEAD~2")
-    git(other, "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "Clean")
-    git(other, "push", "-q", "--force")
-    untouched(root, remote, "was rewritten")
-    untouched(root, remote, "was rewritten")
+    git(remote.parent, "clone", "-q", str(remote), "other")
+    git(remote.parent / "other", "config", "user.name", "Robin")
+    git(remote.parent / "other", "config", "user.email", "robin@example.com")
+    return remote.parent / "other"
+
+
+OUT = "commits were taken out of the history"
+
+
+@pytest.mark.parametrize("more", [False, True])
+@pytest.mark.parametrize("fetched", [False, True])
+def test_what_was_taken_out_on_the_remote_does_not_come_back(root, remote, secret, more, fetched):
+    """Asking again changes nothing, and neither does a fetch, which editors do unasked."""
+    git(secret, "reset", "-q", "--hard", "HEAD~1")
+    if more:
+        git(secret, "commit", "-q", "--allow-empty", "-m", "Clean")
+    git(secret, "push", "-q", "--force")
+    for _ in range(2):
+        untouched(root, remote, f"{OUT} on origin")
+        if fetched:
+            git(root, "fetch", "-q")
+    git(root, "reset", "-q", "--hard", git(remote, "rev-parse", "main"))  # the user settles it
+    write("new.md", "x")(root)
+    assert sync.run(root, push=True).endswith("; pushed")
+    assert "secret.md" not in git(remote, "ls-tree", "--name-only", "main")
+
+
+def test_what_was_taken_out_here_does_not_come_back(root, remote, secret):
+    git(root, "reset", "-q", "--hard", "HEAD~1")
+    untouched(root, remote, f"{OUT} here")
+    untouched(root, remote, f"{OUT} here")
+    assert not (root / "secret.md").exists()
+    git(root, "push", "-q", "--force", "origin", "main")  # the user settles it
+    write("new.md", "x")(root)
+    assert sync.run(root, push=True).endswith("; pushed")
+
+
+def test_what_the_user_pushed_before_the_first_sync_counts_too(root, remote, secret):
+    git(root, "update-ref", "-d", "refs/worklog/last/main")
+    git(root, "fetch", "-q")
+    git(secret, "reset", "-q", "--hard", "HEAD~1")
+    git(secret, "push", "-q", "--force")
+    untouched(root, remote, f"{OUT} on origin")
+
+
+def test_what_is_taken_out_at_the_same_moment_does_not_come_back(root, remote, secret, monkeypatch):
+    add(root)
+    real = sync.git
+
+    def first(folder, *args, **more):
+        if args[0] == "push":
+            git(secret, "push", "-q", "--force", "origin", "HEAD~1:main")
+        return real(folder, *args, **more)
+
+    monkeypatch.setattr(sync, "git", first)
+    with pytest.raises(sync.SyncError, match="git push failed"):
+        sync.run(root, push=True)
+    assert "secret.md" not in git(remote, "ls-tree", "--name-only", "main")
+
+
+def test_histories_rewritten_apart_are_not_combined(root, remote, secret):
+    for folder in (secret, root):
+        git(folder, "reset", "-q", "--hard", "HEAD~1")
+        write(f"{folder.name}.md", "x")(folder)
+        git(folder, "add", "-A")
+        git(folder, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "S")
+    git(secret, "push", "-q", "--force")
+    untouched(root, remote, OUT)
 
 
 def test_an_ignored_file_is_not_replaced(root, remote):
@@ -641,19 +753,51 @@ def test_git_is_stopped_with_a_sync_that_is_stopped(root, remote, home, slow, st
     assert sync.state(root).problem == ""
 
 
-def test_the_locks_are_held_until_git_is_done_replacing_files(root, remote, home, slow):
-    """Even when the sync is killed outright, so no entry is written to a file that goes."""
+def test_a_signal_as_git_starts_still_stops_it(root, home, slow, monkeypatch):
+    slow("status", 30)
+    real, started_git = subprocess.Popen, []
+
+    def then_signal(*args, **more):
+        process = real(*args, **more)
+        started_git.append(process)
+        signal.raise_signal(signal.SIGINT)
+        return process
+
+    monkeypatch.setattr(subprocess, "Popen", then_signal)
+    with pytest.raises(KeyboardInterrupt):
+        sync.git(root, "status")
+    assert not running(started_git[0].pid)
+
+
+def test_a_signal_that_is_ignored_stays_so(root, remote, home, slow):
+    """As with nohup, to go on after the terminal is closed."""
+    add(root)
+    slow("push", 1)
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        process = started(home)
+        process.send_signal(signal.SIGHUP)
+        out, _ = process.communicate(timeout=20)
+    finally:
+        signal.signal(signal.SIGHUP, before)
+    assert b"pushed" in out
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGKILL])
+def test_git_finishes_replacing_files_and_holds_the_locks_meanwhile(root, remote, home, slow, stop):
+    """Or the folder is left half changed, or an entry is written to a file that goes."""
     elsewhere(remote, write("x.md", "x"))
     add(root)
     slow("merge", 1)
     process = started(home)
-    process.kill()
-    process.communicate()
+    process.send_signal(stop)
+    process.wait(10)
     for lock in (data.LOCK, data.SYNC_LOCK):
         with pytest.raises(data.LockedError), data.locked(root, wait=0, lock=lock):
             pass
     with data.locked(root, wait=10):
         assert (root / "x.md").exists()
+    assert git(root, "status", "--porcelain") == ""
 
 
 # ---- how it went ----
@@ -687,7 +831,7 @@ def test_a_push_that_fails_is_not_forgotten_by_a_commit_that_works(root, remote,
             sync.run(root, push=True)
         sync.run(root)
         assert not sync.due(root, 10)
-    assert f"hasn't synced since {now:%Y-%m-%d}: git push failed" in sync.trouble(root)
+    assert f"hasn't synced since {now:%Y-%m-%d}: git ls-remote failed" in sync.trouble(root)
     remote.with_name("away").rename(remote)
     sync.run(root, push=True)
     assert sync.trouble(root) == ""
