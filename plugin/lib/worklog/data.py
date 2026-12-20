@@ -29,9 +29,12 @@ from worklog import files, paths
 
 KINDS = {"settings": 1, "entries": 1, "plans": 1}
 LOCK = ".lock"
+SYNC_LOCK = ".sync.lock"  # held for a whole sync or migration; see sync.py
 LOCK_WAIT = 2.0  # seconds; a hook gets 10. Nothing may hold the lock for longer than this
 
 ABOUT = "Written by worklog. Don't edit: it says which format each kind of file is in."
+
+GITIGNORE = f"{LOCK}\n.sync.*\n.*.new\n.DS_Store\n"
 
 RECORDING = """# Whether worklog records, and the folders it never records.
 # A change reaches every open session right away.
@@ -45,13 +48,17 @@ class DataError(Exception):
     """The data folder can't be used as it is; the message says why, for the user."""
 
 
+class LockedError(DataError):
+    """Another process has the folder."""
+
+
 def create(root: Path) -> None:
     """Make a data folder, keeping any file that's there. format.json comes last, since a
     folder without it isn't set up."""
     if (root / paths.FORMAT).exists():
         raise DataError(f"{root} is already set up")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name, text in {".gitignore": f"{LOCK}\n", "recording.toml": RECORDING}.items():
+    for name, text in {".gitignore": GITIGNORE, "recording.toml": RECORDING}.items():
         if not (root / name).exists():
             files.write(root / name, text)
     files.write(root / paths.FORMAT, json.dumps({"about": ABOUT, **KINDS}, indent=2) + "\n")
@@ -116,12 +123,12 @@ def set_aside(root: Path, kind: str) -> bool:
 
 
 @contextmanager
-def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
+def locked(root: Path, wait: float = LOCK_WAIT, lock: str = LOCK) -> Iterator[None]:
     """Hold the folder while finding where to write and writing there, so files can't move
     or change in between. The system releases it if the process dies."""
     if not (root / paths.FORMAT).exists():
         raise DataError(f"{root} isn't set up as a worklog folder")
-    handle = os.open(root / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    handle = os.open(root / lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         until = time.monotonic() + wait
         while True:
@@ -130,7 +137,7 @@ def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
                 break
             except BlockingIOError:
                 if time.monotonic() > until:
-                    raise DataError(f"{root} has been locked for over {wait:g} seconds") from None
+                    raise LockedError(f"{root} has been locked for over {wait:g} seconds") from None
                 time.sleep(0.01)
         yield
     finally:

@@ -1,6 +1,6 @@
 [project]
 name = "worklog"
-version = "0.0.5"
+version = "0.0.6"
 description = "A Claude Code plugin: a work log that keeps itself."
 readme = "README.md"
 license = "MIT"
