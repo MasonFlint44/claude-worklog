@@ -224,12 +224,12 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   low-risk. That's all the code knows about it, so a team adds its own kinds, such as a day
   for other projects. When kinds overlap, what one rules out stays out.
 - Time off can be for part of one day, which also covers finishing early once.
-- Dates that repeat are listed one by one. Hours that end before they start, or a row that
-  can't be right, are said, and the day is as usual.
+- Dates that repeat are listed one by one. A change to a weekday or a date with any mistake
+  in it is said and left out whole, since half of one could make a wrong day.
 - `worklog dates` does the counting, so Claude doesn't. The days from one date to another
   leave out the first and include the last: the notice a change gives. It says what was
-  left out and why, and when a date is past the last holiday it knows, since later ones may
-  be missing.
+  left out and why, when an add-on that isn't on may have had dates, and when a date is past
+  the last holiday it knows, since later ones may be missing.
 - Work past midnight counts toward the day before, until 4:00 AM (the `day_starts` setting):
   a wrap at 12:30 is for the day that's ending. That's only for the log, the plan and the
   wrap. Due dates, messages and "tomorrow" go by the calendar, and entries keep their real
