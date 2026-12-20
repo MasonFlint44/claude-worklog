@@ -247,6 +247,9 @@ def run_dates(args: list[str]) -> int:
         for row_id, dates in days.left_out(settings, passed, limit).items():
             ends = sorted({min(dates), max(dates)})
             lines.append(f"- left out: {row_id}, {' to '.join(a_day(day) for day in ends)}")
+    if command == "release" and not passed[-1].risky_releases:
+        lines.append("Only low-risk changes can go out then; `--risky` is for the rest.")
+    lines += not_counted(settings)
     last = days.last_holiday(settings)
     if last is None:
         lines.append("There are no holidays in the calendar, so none were taken into account.")
@@ -255,6 +258,15 @@ def run_dates(args: list[str]) -> int:
     print("\n".join(lines))
     print_problems(settings)
     return 0
+
+
+def not_counted(settings: config.Config) -> list[str]:
+    """What an add-on would bring if it were on, since a date without it can be wrong."""
+    if not settings.missing_addons:
+        return []
+    off = ", ".join(name for name, folder in settings.addons.items() if not folder)
+    lines = [f"Any dates from add-ons that aren't on here weren't counted: {off or 'unknown'}."]
+    return lines + [f"- {line}" for line in settings.waiting if "calendar.toml: " in line]
 
 
 def a_date(text: str = "") -> date:
@@ -280,16 +292,21 @@ def about_day(settings: config.Config, day: days.Day) -> list[str]:
     about = f"{a_day(day.date)}: not a working day."
     if day.works:
         hours = " and ".join(f"{start:%H:%M}–{end:%H:%M}" for start, end in day.hours)
-        lunch = "–".join(settings.settings[name].value for name in ("lunch_starts", "lunch_ends"))
-        about = f"{a_day(day.date)}: a working day, {hours}, lunch {lunch}."
+        lunch = [settings.settings[name].value for name in ("lunch_starts", "lunch_ends")]
+        at = clock.at(day.date, lunch[0], settings.settings["day_starts"].value)
+        if any(start <= at < end for start, end in day.hours):
+            hours += f", lunch {'–'.join(lunch)}"
+        about = f"{a_day(day.date)}: a working day, {hours}."
         about += " No card work." * (not day.cards)
         if not day.risky_releases:
             about += " Only low-risk releases." if day.releases else " No releases."
-    rows = [(row_id, settings.tables["calendar"][row_id]["kind"]) for row_id in day.dates]
-    return [about] + [
-        f"- {row_id} ({kind}): {settings.tables['day-kinds'][kind]['text']}"
-        for row_id, kind in rows
-    ]
+    lines = [about]
+    for row_id in day.dates:
+        row = settings.tables["calendar"][row_id]
+        times = "".join(f", {name} {row[name]}" for name in ("from", "until") if name in row)
+        text = settings.tables["day-kinds"][row["kind"]]["text"]
+        lines.append(f"- {row_id} ({row['kind']}{times}): {text}")
+    return lines
 
 
 def usage() -> int:

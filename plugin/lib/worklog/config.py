@@ -205,18 +205,18 @@ def load(found: dict[str, Path] | None = None) -> Config:
     if user:
         config.layers.append(("the user", user))
 
-    for table in REQUIRED:
-        config.tables[table] = {}
-    change_tables(config, "default", defaults)
-    usual = {day: dict(row) for day, row in config.tables["weekdays"].items()}
     for owner, folder in config.layers:
         is_user = owner == "the user"
         values = mine if is_user else parse(folder / "settings.toml", config.problems)
         change_settings(config, owner, folder / "settings.toml", values)
-        change_tables(config, owner, folder)
+        check_names(config, folder)
+    check_lunch(config)
+    for table in REQUIRED:  # each in every layer before the next, which may need it
+        config.tables[table] = {}
+        for owner, folder in [("default", defaults), *config.layers]:
+            change_table(config, owner, folder, table)
     check_standards(config, skills)
-    check_hours(config, usual)
-    check_calendar(config)
+    check_day_starts(config)
     config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
     return config
 
@@ -292,7 +292,14 @@ def change_settings(config: Config, owner: str, path: Path, values: dict[str, An
             setting.value, setting.owner = value, owner
 
 
-def change_tables(config: Config, owner: str, folder: Path) -> None:
+def change_table(config: Config, owner: str, folder: Path, table: str) -> None:
+    path = folder / "tables" / f"{table}.toml"
+    if path.name in files.names(path.parent, config.problems):
+        change_rows(config, owner, path, table, parse(path, config.problems))
+
+
+def check_names(config: Config, folder: Path) -> None:
+    """Files that won't be used, since their name or place is wrong."""
     for name in sorted(files.names(folder, config.problems) & {f"{t}.toml" for t in REQUIRED}):
         config.problems.append(f"{folder / name} isn't used there; move it into tables/")
     there = files.names(folder / "tables", config.problems)
@@ -300,10 +307,6 @@ def change_tables(config: Config, owner: str, folder: Path) -> None:
         if name.endswith(".toml"):
             path = folder / "tables" / name
             config.problems.append(f"{path}: there's no table called {name[:-5]}")
-    for table in REQUIRED:
-        path = folder / "tables" / f"{table}.toml"
-        if path.name in there:
-            change_rows(config, owner, path, table, parse(path, config.problems))
 
 
 def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[str, Any]) -> None:
@@ -341,6 +344,17 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
                 good[name] = value
         if not old and not good.keys() >= REQUIRED[table].keys():
             continue  # a new row without what it needs, said above
+        # Half a change would be a wrong day. The default hours always stay: they're checked last.
+        if table in ("weekdays", "calendar") and owner != "default":
+            row = {**old, **good}
+            if len(good) < len(changes):
+                continue
+            if table == "calendar" and row["kind"] not in config.tables["day-kinds"]:
+                config.unknown(f"{where} has a kind that isn't there: {row['kind']}")
+                continue
+            if wrong := wrong_day(config, table, row_id, row):
+                config.problems.append(f"{where} {wrong}")
+                continue
         if "before" in good:
             moves[row_id] = good.pop("before")
         if good:
@@ -406,53 +420,51 @@ def check_standards(config: Config, skills: set[str]) -> None:
             config.problems.append(f"{where('statuses')} has no status that's on")
 
 
-def check_hours(config: Config, usual: dict[str, Row]) -> None:
-    """Every day and lunch start before they end, or go back to the default hours."""
-    table = config.tables["weekdays"]
-    for day in [day for day in table if day not in WEEKDAYS]:
-        path = config.sources["weekdays", day, "starts"]
-        config.problems.append(f"{path}: {day} isn't a day of the week")
-        del table[day]
-    for day, row in table.items():
-        if not in_order(config, row["starts"], row["ends"]):
-            path = config.sources["weekdays", day, "ends"]
-            config.problems.append(f"{path}: {day} {wrong_way(config, row['starts'], row['ends'])}")
-            row.update(starts=usual[day]["starts"], ends=usual[day]["ends"])
+def wrong_day(config: Config, table: str, row_id: str, row: Row) -> str:
+    """Why a weekday's or a date's row can't be right."""
+    if table == "weekdays":
+        if row_id not in WEEKDAYS:
+            return "isn't a day of the week"
+        return wrong_order(config, row["starts"], row["ends"])
+    end = row.get("end", row["start"])
+    if end < row["start"]:
+        return "ends before it starts"
+    times = [row[name] for name in ("from", "until") if name in row]
+    if times and config.tables["day-kinds"][row["kind"]].get("works", True):
+        return "has times, which are only for being off"
+    if times and end != row["start"]:
+        return "has times, which are only for one day"
+    return wrong_order(config, *times) if len(times) == 2 else ""
+
+
+def wrong_order(config: Config, start: str, end: str) -> str:
+    """Why it can't go from one time to the other, in a day that begins at `day_starts`. An end
+    then is the end of the day."""
+    begins = config.settings["day_starts"].value
+    if (start < begins, start) < (end <= begins, end):
+        return ""
+    return f"starts at {start} and ends at {end}, in a day that begins at {begins} (day_starts)"
+
+
+def check_lunch(config: Config) -> None:
     lunch = [config.settings[name] for name in ("lunch_starts", "lunch_ends")]
-    starts, ends = (setting.value for setting in lunch)
-    if not in_order(config, starts, ends):
-        config.problems.append(f"settings.toml: lunch {wrong_way(config, starts, ends)}")
+    if wrong := wrong_order(config, *(setting.value for setting in lunch)):
+        config.problems.append(f"settings.toml: lunch {wrong}")
         for setting in lunch:
             setting.value, setting.owner = setting.default, "default"
 
 
-def in_order(config: Config, start: str, end: str) -> bool:
-    """Whether the first comes before the second, in a day that begins at `day_starts`."""
-    begins = config.settings["day_starts"].value
-    return (start < begins, start) < (end < begins, end)
-
-
-def wrong_way(config: Config, start: str, end: str) -> str:
-    begins = config.settings["day_starts"].value
-    return f"starts at {start} and ends at {end}, in a day that begins at {begins} (day_starts)"
-
-
-def check_calendar(config: Config) -> None:
-    """Leave out the rows that can't be right, saying why."""
-    table, kinds = config.tables["calendar"], config.tables["day-kinds"]
-    for row_id, row in list(table.items()):
-        where = f"{config.sources['calendar', row_id, 'start']}: {row_id}"
-        timed = [row[name] for name in ("from", "until") if name in row]
-        if row["kind"] not in kinds:
-            config.unknown(f"{where} has a kind that isn't there: {row['kind']}")
-        elif row.get("end", row["start"]) < row["start"]:
-            config.problems.append(f"{where} ends before it starts")
-        elif timed and kinds[row["kind"]].get("works", True):
-            config.problems.append(f"{where} has times, which are only for being off")
-        elif timed and row.get("end", row["start"]) != row["start"]:
-            config.problems.append(f"{where} has times, which are only for one day")
-        elif len(timed) == 2 and not in_order(config, *timed):
-            config.problems.append(f"{where} {wrong_way(config, *timed)}")
-        else:
-            continue
-        del table[row_id]
+def check_day_starts(config: Config) -> None:
+    """The default hours stay when `day_starts` is changed, and may no longer fit it."""
+    wrong = [
+        day
+        for day, row in config.rows("weekdays").items()
+        if config.owners["weekdays", day] == "default"
+        and wrong_order(config, row["starts"], row["ends"])
+    ]
+    if wrong:
+        begins = config.settings["day_starts"].value
+        config.problems.append(
+            f"settings.toml: day_starts is {begins}, after work starts on {', '.join(wrong)};"
+            " change it, or those days' hours in tables/weekdays.toml"
+        )

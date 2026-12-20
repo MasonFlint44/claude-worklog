@@ -9,7 +9,8 @@
   next day something can be released on. It says when the calendar may be missing holidays.
 - The `lunch_starts` and `lunch_ends` settings.
 - A new day starts at 4:00 AM by default, not 6:00, and only in the log, the plan and the
-  wrap. Between midnight and then, skills are told which day that is.
+  wrap. Between midnight and then, skills are told which day that is. Entries from between
+  4:00 and 6:00 now belong to their own date; `day_starts = "06:00"` keeps it as it was.
 - The `after-hours` tag is now `off-hours`: it's also early mornings and days off.
 
 ## 0.0.6 — 2026-12-19

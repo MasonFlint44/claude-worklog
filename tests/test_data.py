@@ -160,8 +160,8 @@ def test_entries_waiting_to_be_put_back_are_said_to_be_missing(root):
 
 
 def test_an_older_session_does_not_read_newer_settings(root):
-    (root / "settings.toml").write_text('day_starts = "04:00"\n')
-    assert config.load().settings["day_starts"].value == "04:00"
+    (root / "settings.toml").write_text('day_starts = "05:00"\n')
+    assert config.load().settings["day_starts"].value == "05:00"
     update(root, settings=2)
     loaded = config.load()
     assert loaded.settings["day_starts"].owner == "default"

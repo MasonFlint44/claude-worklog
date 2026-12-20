@@ -36,7 +36,10 @@ class Day:
 def on(config: Config, day: date) -> Day:
     week = config.tables["weekdays"][WEEKDAYS[day.weekday()]]
     day_starts = config.settings["day_starts"].value
-    starts, ends = (clock.at(day, week[name], day_starts) for name in ("starts", "ends"))
+    starts = clock.at(day, week["starts"], day_starts)
+    ends = clock.end_at(day, week["ends"], day_starts)
+    if starts > ends:  # `day_starts` is after work starts, which the user is told
+        starts -= ONE
     hours = [(starts, ends)]
     allowed = dict.fromkeys(LIMITS, True)
     allowed["works"] = week["on"]
@@ -48,7 +51,7 @@ def on(config: Config, day: date) -> Day:
         found.append(row_id)
         if "from" in row or "until" in row:
             away = clock.at(day, row["from"], day_starts) if "from" in row else starts
-            back = clock.at(day, row["until"], day_starts) if "until" in row else ends
+            back = clock.end_at(day, row["until"], day_starts) if "until" in row else ends
             hours = [
                 part
                 for start, end in hours
@@ -98,7 +101,7 @@ def step(config: Config, start: date, count: int) -> Day:
         raise DatesError(f"it's more than {FARTHEST // 366} years from {start}")
     try:
         return on(config, start + count * ONE)
-    except OverflowError:
+    except (OverflowError, ValueError):  # which one depends on the Python
         raise DatesError(f"it's too far from {start}") from None
 
 
