@@ -70,21 +70,23 @@ happens outside this repository, and none of its data comes here.
    is on in one project and off in another. `worklog guide` gives a skill the standards
    that are on and apply to it, with the line that goes with them: when a request would
    break one, say so plainly and offer what would meet it; the user decides.
-5. **Data folder and stores.** Finding the data folder (`WORKLOG_HOME`, else
-   `~/.local/share/worklog`); the layout and format of every store, including the
-   running record (day plans with their block format, wraps, preps, briefs, drafts);
-   entries as one JSONL file per session per day, one short line per append, readers
-   skipping a torn last line; `format.json` and its checks; numbered migrations with a
-   commit before and after, add-ons with their own; the sample data-folder generator.
+5. **Data folder and stores.** Where each store goes; `format.json` with a version for each
+   kind of file, the rule for what a session may use, and the lock (`design.md`, Changing the
+   format); `recording.toml`; entries, one JSONL file per session per day, readers
+   skipping a torn last line; the append-only day plan, with what it said at any time and
+   what changed, and `worklog plan`; the workday, from the `day_starts` setting; the sample
+   data-folder generator. Each later store sets its own columns or fields, with the code
+   that uses them. Migrations wait for PR 21: there's nothing to migrate before the release.
 6. **Git sync.** One committer behind a file lock (sessions committing at once otherwise
    collide on git's index lock); pushes queued and retried, working offline; the age of
    the oldest unpushed commit for `doctor`. One machine writes.
 7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
    caution periods, and key dates, as one table; day types (the day's end, opening and
    closing routines, an early finish; hack, deploy and partial-absence days);
-   working-day math, including time-boxed dates; the 6:00 AM rule, with the workday
-   printed on the "Loaded" line of `worklog guide`, since after midnight `date` gives
-   the next day.
+   working-day math, including time-boxed dates; the workday printed on the "Loaded" line
+   of `worklog guide`, since after midnight `date` gives the next day. Settings: working
+   days; when work starts and ends, for every day or one weekday (an early Monday); lunch.
+   One date can end early too. An add-on can set a team's defaults.
 
 ## Phase 1: Stores
 
@@ -92,9 +94,9 @@ happens outside this repository, and none of its data comes here.
    reopen…) writing the cards and card-time ledgers (work types: planned, scope,
    surprise, rework) and each card's history; the ledger checker; pace as a plain
    60-working-day average, and the buffer recomputed from closed cards (real ÷ agreed,
-   80th percentile), both with starting values for a new user; each card's working plan
+   80th percentile), both with starting values (settings) for a new user; each card's working plan
    (working dates, checkpoints, deploy days).
-9. **Follow-ups.** Waits (open, asked, nudged, by, close) and action items (one date
+9. **Follow-ups.** In JSONL, being mostly text. Waits (open, asked, nudged, by, close) and action items (one date
    each, repeating ones included; a draft not yet posted is one too); wait types with
    their nudge timing; the sweep, ending with nothing past due.
 10. **Records.** Decisions (one current line each, optional expiry); lessons, with a
@@ -107,27 +109,29 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 2: Recording
 
-12. **Message hook.** In shell with `jq`, or in Python, which can read the settings
-    itself: time, session, folder, branch and kind (typed, task, agent); skips ignored
-    folders; does nothing without a data folder; errors to a file; the recording switch.
-    A Stop hook records when Claude finished. Shell tests for every kind of prompt, a
+12. **Message hook.** In Python, for the lock: time, session, folder, branch and kind
+    (typed, task, agent), through `entries.add`, which skips ignored folders and obeys the
+    recording switch; does nothing without a data folder; errors to a file. When nothing can
+    be recorded, a folder that can't be written to included, the user is told on that
+    message. A Stop hook records when Claude finished. Tests for every kind of prompt, a
     scheduled one included, and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
     and plugin tool names. Fixtures are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
-15. **Session-start text and the logging skills.** Default, custom or off; the open
-    cards; the branch-naming line; the "log when asked" line; a decision recorded with
-    who made it, and only once the user has made it or passed it on as made; a notice
-    when a migration is waiting; sent again after compaction. The `log` and `logging`
-    skills. The first eval suite: what gets logged and what doesn't.
+15. **Session-start text and the logging skills.** Default, custom or off; in an ignored
+    folder, that nothing is recorded there; the open cards; the branch-naming line; the
+    "log when asked" line; a decision recorded with who made it, and only once the user has
+    made it or passed it on as made; a notice when a migration is waiting; sent again after
+    compaction. The `log` and `logging` skills. The first eval suite: what gets logged and
+    what doesn't.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
     untracked, tag totals, after-hours, focus planned and done (how long without a switch
-    counts as focus is a setting, an hour by default), a `reconstructed` flag and a short
-    note.
+    counts as focus is a setting, an hour by default), time on what was planned at the time,
+    a `reconstructed` flag and a short note. The idle limits are settings.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
@@ -136,7 +140,8 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 3: Admin
 
-19. **`setup`.** The data folder (local, or a private remote; never public);
+19. **`setup`.** The data folder (local, or a private remote; never public), with
+    `format.json` and `recording.toml`;
     `WORKLOG_HOME` and access to the folder; "ask first" permission rules for writes;
     connectors and tools; the logging text, the ignored folders, auto-update; the main
     settings and standards, each shown with its default and asked about, with "accept
@@ -146,7 +151,9 @@ happens outside this repository, and none of its data comes here.
     defaults that have since changed, a custom logging text whose default changed,
     add-ons listed but missing, `other` growing, unpushed commits, the calendar due for
     an update, and the plugin update check.
-21. **`settings`, `migrate`.**
+21. **`settings`, `migrate`.** Migrations, as in `design.md`, Changing the format, tested by
+    stopping one at every step and running it again;
+    `migrate` retries one that failed, or answers one that needs a decision.
 
 ## Phase 4: Daily loop
 
@@ -156,9 +163,10 @@ happens outside this repository, and none of its data comes here.
     settings); the board read compared with the ledger; the WIP limit and silent cards
     when those standards are on; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
-    meeting prep due.
-23. **`daily-wrap`.** Planned vs. actual for the day; the time line, and questions about
-    gaps and sessions with time but no notes; the checkpoint (do the hours left, at
+    meeting prep due. The command that saves a plan refuses an unknown category or a blank
+    name.
+23. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the time
+    line, and questions about gaps and sessions with time but no notes; the checkpoint (do the hours left, at
     today's pace plus waits, still fit before the due date? If not, hold or move);
     reviews given, including ones submitted by hand on GitHub, and reviews still owed;
     decisions, waits and evidence filed, a decision replacing the one it overrides; card
@@ -171,14 +179,15 @@ happens outside this repository, and none of its data comes here.
 25. **`weekly-wrap`.** Shipped against due; dates moved with their notice; blockers and
     when they were raised; Claude's draft estimates against agreed hours; where card
     time went; the decisions review; key dates; the evidence log, checked per closed
-    card. Corrections to something already shared are dated addendums.
+    card; old drafts, and whether to delete them (how old is a setting, 14 days by
+    default). Corrections to something already shared are dated addendums.
 
 ## Phase 5: Cards and the rest
 
 26. **`card-plan`.** Card kind; Claude's draft estimate (low, likely, high from past
-    card time) for the user to correct; pieces of about 5 days; investigation cards
+    card time) for the user to correct; pieces of about 5 days (a setting); investigation cards
     (time-boxed, no buffer, findings become cards); tracking cards; no estimate when the
-    start is more than 5 working days out; buffer and pace; the due date and the deploy
+    start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
     night (a setting caps evening deploys a week, off by default); one checkpoint;
     checklist rows by kind; the card's working plan; project notes read and written
     back; re-planning with the notice for a moved date.
@@ -194,8 +203,7 @@ happens outside this repository, and none of its data comes here.
     the user to decide on; attendance as a count.
 29. **`time-off`.** Sized by length: the out-of-office set, the checklist, hand-off notes.
 30. **`pr-review`.** Brought over from the author's PR review skill, made general;
-    uses the reviews-owed queue from PR 22; drafts in a git-ignored folder in the data
-    folder.
+    uses the reviews-owed queue from PR 22; its drafts go in `drafts/` with the others.
 31. **`deploy-prep`, `deploy`.** Pre-flight questions; the four-part test plan (checks
     before filing, prod validation, the announcement gate, a rollback plan with a named
     trigger); deploy steps as a table, dated and shown in the plan and wrap; the launch

@@ -2,6 +2,7 @@
 
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
+worklog plan [DAY]            the day's plan (YYYY-MM-DD; today without it) and what changed
 worklog addons                the add-ons in settings, and the folder of each that's on
 worklog settings list         every setting and table row, and who set it
 worklog settings get NAME     one setting, table, row (table.row) or field (table.row.field)
@@ -16,10 +17,11 @@ import os
 import sys
 import time
 import traceback
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, config, guide, paths
+from worklog import addons, clock, config, data, guide, paths, plans, recording
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -34,11 +36,32 @@ def version() -> str:
 
 
 def session_text() -> str:
-    """Nothing without a data folder: worklog does nothing until it has one."""
+    """Nothing without a data folder: worklog does nothing until it has one. But a log that
+    looks set up and isn't being kept is said, or it would be noticed days later."""
     folder = paths.data_folder()
     if folder is None:
-        return ""
+        problem = paths.not_set_up()
+        text = f"worklog {version()} isn't keeping a log: {problem}. Tell the user." * bool(problem)
+        return text[:SESSION_TEXT_BUDGET]
+    try:
+        record = recording.load(folder)
+    except data.DataError as error:
+        return f"worklog {version()}: {error}. Tell the user."[:SESSION_TEXT_BUDGET]
     text = f"worklog {version()} is keeping a work log in {folder}."
+    if not record.on:
+        text = f"worklog {version()} has its log in {folder}, with recording turned off."
+    problems = data.problems(folder)
+    problems += [
+        f"the ignored folder {path} doesn't exist, so it may be misspelled"
+        for path in record.ignored
+        if not os.path.isdir(path)  # noqa: PTH112 (it never raises)
+    ]
+    problems += [
+        f"recording.toml has {name!r}, which this version doesn't know, so it may be misspelled"
+        for name in sorted(record.unknown)
+    ]
+    if problems:
+        text += f" Tell the user: {'; '.join(problems)}."
     return text[:SESSION_TEXT_BUDGET]
 
 
@@ -50,7 +73,13 @@ def hook_session_start() -> None:
     print(text)
     # After the text, so a failed lookup doesn't cost the session its line. Skills look
     # add-ons up themselves when this leaves no answer.
-    addons.pass_to_session(config.user_settings(paths.data_folder())[1])
+    folder = paths.data_folder()
+    try:
+        if folder:
+            data.check(folder, "settings")
+    except data.DataError:
+        return  # which add-ons the user has can't be told
+    addons.pass_to_session(config.user_settings(folder)[1])
 
 
 HOOKS = {"session-start": hook_session_start}
@@ -105,6 +134,74 @@ def run_guide(skill: str) -> int:
             "Tell the user, and stop here until it's fixed."
         )
     return 0
+
+
+def today() -> date:
+    """The workday it is now."""
+    settings = config.load()
+    print_problems(settings)
+    return clock.workday(clock.now(), settings.settings["day_starts"].value)
+
+
+def show_plan(day: str = "") -> int:
+    """The plan as it stands, as a table, with what changed once the day was going."""
+    root = paths.data_folder()
+    if root is None:
+        return no_data_folder()
+    problems: list[str] = []
+    try:
+        when = date.fromisoformat(day) if day else today()
+        with data.locked(root):  # so a migration can't move the file first
+            plan = plans.read(root, when, problems)
+    except (ValueError, OSError, data.DataError) as error:
+        print(f"worklog: {error}", file=sys.stderr)
+        return 1
+    if plan.history:
+        print("\n".join(plan_table(plan)))
+    elif not problems:
+        print(f"There's no plan for {when}.")
+    for problem in problems:
+        print(f"worklog: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def plan_table(plan: plans.Plan) -> list[str]:
+    changes = plan.changes()
+    names = ["#", "Time", "What", "Category", "Card", "Focus", *(["Changed"] if changes else [])]
+    rows = [(number, block) for number, block in plan.now().items()]
+    rows += [(c.block, c.old) for c in changes if c.old and not c.new]
+    lines = [names, ["---"] * len(names)]
+    for number, block in sorted(rows, key=lambda row: (row[1].start, row[0])):
+        cells = [str(number), span(block), block.what, block.category or "", block.card or ""]
+        cells.append("yes" if block.focus else "")
+        if changes:
+            cells.append("; ".join(said(c) for c in changes if c.block == number))
+        lines.append([cell.replace("|", "\\|").replace("\n", " ") for cell in cells])
+    return [f"| {' | '.join(cells)} |" for cells in lines]
+
+
+def span(block: plans.Block) -> str:
+    return f"{here(block.start)}–{here(block.end)}"
+
+
+def here(moment: datetime) -> str:
+    """In the time zone the user is in now, so a day with travel in it reads as one."""
+    return f"{moment.astimezone():%H:%M}"
+
+
+def said(change: plans.Change) -> str:
+    at = here(change.time)
+    if not change.old:
+        return f"added {at}"
+    if not change.new:
+        return f"dropped {at}"
+    moved = (change.old.start, change.old.end) != (change.new.start, change.new.end)
+    return f"changed {at}" + (f", was {span(change.old)}" if moved else "")
+
+
+def no_data_folder() -> int:
+    print(f"worklog: no data folder: {paths.data_folder_problem()}", file=sys.stderr)
+    return 1
 
 
 def run_addons() -> int:
@@ -189,9 +286,10 @@ def main(argv: list[str]) -> int:
     elif command == ["where"]:
         folder = paths.data_folder()
         if folder is None:
-            print(f"worklog: no data folder: {paths.data_folder_problem()}", file=sys.stderr)
-            return 1
+            return no_data_folder()
         print(folder)
+    elif command == ["plan"] and len(argv) <= 2:
+        return show_plan(*argv[1:])
     elif argv == ["addons"]:
         return run_addons()
     elif argv == ["settings", "list"]:

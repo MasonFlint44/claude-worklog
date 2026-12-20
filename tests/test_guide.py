@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from worklog import cli, config, guide, paths
+from worklog.data import create
 
 PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
 WORKLOG = PLUGIN / "bin" / "worklog"
@@ -19,7 +20,7 @@ WORKLOG = PLUGIN / "bin" / "worklog"
 @pytest.fixture
 def data(tmp_path, monkeypatch):
     folder = tmp_path / "data"
-    folder.mkdir()
+    create(folder)
     monkeypatch.setenv("WORKLOG_HOME", str(folder))
     return folder
 
@@ -167,7 +168,7 @@ def test_an_unusable_worklog_home_is_named(monkeypatch, setting):
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can enter any folder")
 def test_a_data_folder_that_cannot_be_entered_is_named(tmp_path, monkeypatch):
     locked = tmp_path / "locked"
-    (locked / "worklog").mkdir(parents=True)
+    create(locked / "worklog")
     monkeypatch.setenv("WORKLOG_HOME", str(locked / "worklog"))
     locked.chmod(0)
     try:

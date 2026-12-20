@@ -12,8 +12,8 @@ that record into a day plan, a wrap, a standup, a weekly wrap, card dates and re
 Principles:
 
 - **Process and data are separate.** The plugin holds the process and updates freely.
-  The user's data lives in its own folder and is never touched by an update except
-  through a migration the user runs.
+  The user's data lives in its own folder. An update changes it only through a migration,
+  which runs by itself, after a commit it can be undone from.
 - **Nothing is posted without the user's say-so.** Skills draft; a write to Slack,
   Jira or any other system happens only when the user asks for that one write, and is
   read back after.
@@ -27,20 +27,84 @@ Principles:
 - Found by `WORKLOG_HOME` (setup always sets it in Claude Code's settings), else the
   default `~/.local/share/worklog`. A `WORKLOG_HOME` that isn't a full path to an existing
   folder counts as no data folder, not as the default. With no data folder, worklog does
-  nothing.
+  nothing. A folder without `format.json` isn't set up: it could be any folder, so worklog
+  writes nothing in it and says so.
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
   Every change is committed and pushed in the background, retried when offline.
 - One machine writes. More than one is on the roadmap.
-- Formats:
-  - **Entries** (what hooks and Claude record): JSONL, one file per session per day, so
-    parallel sessions never write to the same file.
-  - **Ledgers and metrics:** CSV.
-  - **Settings and tables:** TOML.
-  - **Prose** (day plans, wraps, preps, briefs, drafts): Markdown.
-- One version for the whole folder, in `format.json`. Scripts support only the current
-  format. A folder behind the plugin stops worklog with a message to run the migration;
-  a folder ahead of the plugin is read but never written. Migrations are numbered and
-  commit before and after. Add-ons keep their own version and migrations.
+- Formats, by what the files are for:
+  - **What scripts record** is JSONL: entries, day plans, follow-ups.
+  - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
+    spreadsheet.
+  - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
+  - **What the user sets** is TOML: settings, tables.
+- Layout:
+
+  ```
+  format.json                            each kind of file's version
+  recording.toml                         on or off, and the ignored folders
+  settings.toml  tables/  guides/  skills/    the user's changes
+  entries/<date>/<session>.jsonl         the log itself
+  plans/<workday>.jsonl                  day plans
+  wraps/<workday>.md, <week>.md          daily and weekly wraps
+  meetings/  drafts/                     preps and debriefs; text not posted yet
+  ledgers/                               what's worked out or agreed: cards, time, follow-ups
+  reference/                             calendar, people, project notes
+  ```
+
+- **Entries** are the log, one file per session per day, so parallel sessions never write to
+  the same file. What was typed is never kept, only when and where. The date is the
+  calendar's: recording runs on every message, so it uses no settings, and which workday a
+  late night belongs to is worked out on reading. **Ledgers** are worked out from them,
+  plus what the user agreed to (an estimate, a due date).
+- **Drafts** are deleted once posted and checked; git keeps a copy. One the user posted by
+  hand can't be told, so the weekly wrap asks about drafts left for 14 days (a setting).
+- **`recording.toml`** is apart from the settings so every open session, whatever its version,
+  reads the same one: a folder that's just been ignored is ignored everywhere at once. Its
+  format only ever gains optional fields. Missing or damaged, nothing is recorded, since
+  what's private isn't known; worklog says so at once, on the user's next message.
+
+### Changing the format
+
+- `format.json` holds a version for each kind of file. A session looks up only the kind it's
+  using, so anything else can be added to the file later.
+- One rule says where a session writes. When its version is the folder's, it uses the normal
+  folder. When it isn't, or it can't tell, it adds entries in `migrate/<kind>-<its version>/`
+  and does nothing else with that kind until the versions match. So:
+  - a session still open from before an update keeps recording, and asks to be restarted for
+    anything else;
+  - an updated session records before the folder is migrated, however long that takes;
+  - old and new formats never mix, and the folder a file is in says its version.
+
+  Every release relies on this rule, so it was there from the start.
+- A migration runs by itself, in the background, when a kind is in an older format or
+  anything is waiting in `migrate/`. It has a lock of its own, so only one session runs it:
+  1. Commit the folder as it is. If that fails, nothing has been touched.
+  2. Set the old files aside: under the short lock, rename what changed (`entries/`, or for
+     settings `settings.toml`, `tables/`, `guides/` and `skills/`) into a new folder in
+     `migrate/`, then update `format.json`. The folder's name starts with the kind and its
+     version, so every version knows those files are missing, and is new each time, so no
+     session writes there.
+  3. Convert them into another folder, made fresh each time, and check that they load. This
+     is outside the lock, so nothing waits.
+  4. Put them back, with any entries waiting in `migrate/` from this version or an older one.
+     Each file is put back and removed from `migrate/` under one hold of the lock, so nothing
+     is added in between. Lines already there are left out, and a file is never written over.
+     Then commit.
+- After a crash or a failure it runs again: what was set aside is still there, and a line
+  that's already back isn't added twice. Until it's done, plans and settings can't be used,
+  and reading entries says some are missing. The user gets one line when it's done; a failure
+  says what still works and what to do, and `/worklog:migrate` retries, or asks when a
+  migration needs a decision.
+- A file or folder in the data folder can be a link, such as settings kept with the user's
+  dotfiles. Links are followed, never replaced or moved: a relative one would break in
+  `migrate/`.
+- Nothing saves a path into `migrate/`, where files don't stay. Records name each other by
+  day, session or card. Notes do link to files, so a migration keeps their names.
+- A short lock covers finding where to write and writing there, so a file can't move in
+  between. Sessions wait two seconds for it, so nothing may hold it longer: rename under it,
+  convert outside it. It's why the hooks are Python: shell on macOS has no such lock.
+- Add-ons have their own kinds. Each migration is tested on sample data in every older format.
 - History is added to rather than rewritten. Something already shared with someone is
   corrected with a dated addendum; anything else can be edited, since git keeps every
   version. A day's time totals are frozen when its wrap is done.
@@ -95,7 +159,7 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Time goes to the session the user typed in last. Finishing something stops only its
   own session; lunch, breaks, meetings and the end of the day stop all of them.
 - A session idle past a limit stops counting; after the day's end a shorter silence
-  stops the clock. Work before 6:00 AM belongs to the day before.
+  stops the clock. Work before 6:00 AM (the `day_starts` setting) belongs to the day before.
 - Categories, chosen by the first rule that fits:
   1. a scheduled meeting, preparing for it, or writing it up → `meetings`
   2. lunch or a break → `break`
@@ -116,11 +180,22 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   is `work`. Scheduled pairing looks like a meeting, so it's one unless the user says not.
 - Tags: `focus` (an hour or more on one task with no switch, break or meeting: what
   happened, not what was planned, which the day ledger compares), `unplanned` (on something
-  that wasn't in the day plan), `lunch` and `after-hours` are computed; `testing`, `comms`
+  that wasn't in the plan at the time), `lunch` and `after-hours` are computed; `testing`, `comms`
   and `incident` are recorded. `testing` goes by what the time is for: finding out whether
   a change works counts, even with a script that's kept; building something doesn't, a
   change's automated tests and the test runs along the way included.
 - Categories and tags are tables, so a team can add one.
+
+### Planned and actual
+
+- Actual time, in every category, comes from the entries, whether or not there was a plan.
+- It's compared with what the plan said at the time. Time that has passed can't be planned
+  again: a block that has begun can end early or run longer, and one that's over can't
+  change. Work is matched by what it's on, not by the slot: the planned card done two hours
+  later was planned.
+- A plan that's kept up to date would make any day look good, so the wrap also lists what
+  was added, moved and dropped once the day was going. Changes before the first block begins
+  are still making the plan.
 
 ## Configuration
 
@@ -186,7 +261,7 @@ Claude itself records through the `worklog` command on the plugin's `bin/` path.
 
 ## Requirements
 
-macOS, Linux and WSL; Python 3.11+, `git`, `jq`, `gitleaks`. The first version works
+macOS, Linux and WSL; Python 3.11+, `git`, `gitleaks`. The first version works
 with Jira, Slack and Outlook. No model is required: worklog uses whatever model the user
 has chosen.
 
@@ -203,7 +278,7 @@ has chosen.
 
 ## Testing and releases
 
-- Unit tests for the scripts, shell tests for the hooks with sample inputs, and
+- Unit tests for the scripts, tests that run the hooks with sample inputs, and
   `claude plugin eval` suites for the logging text and each skill, all on generated
   fake data.
 - Versions follow semver. Until 0.1.0 each PR bumps the patch; below 1.0 a release with
