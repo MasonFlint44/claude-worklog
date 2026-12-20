@@ -137,7 +137,8 @@ happens outside this repository, and none of its data comes here.
     a `reconstructed` flag and a short note. The idle limits are settings.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
-    Syncs then push without being asked.
+    Syncs then push without being asked, so git must first be set to keep its log of the
+    remote's branch: after 30 days it drops commits that were taken out.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
     prove the stores hold real data before the skills are built on them. Fixes go into
     PRs 8–11.

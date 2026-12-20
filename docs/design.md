@@ -81,6 +81,8 @@ Principles:
   - no longer has commits it had, such as when a password was taken out, since pushing would
     bring them back. Git's own log of the remote's branch says what it had. Before git 2.31
     that log can miss what a clone started with, so 2.31 is the oldest supported.
+
+  A branch that isn't on the remote yet, or a new remote, gets everything.
 - Stopping a sync stops git too, before the lock is let go.
 - It commits only when the data folder is a repository of its own. Inside another, such as
   the user's dotfiles, the log would end up there.
