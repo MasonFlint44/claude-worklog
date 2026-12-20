@@ -415,13 +415,20 @@ def untouched(root, remote, match):
         assert (git(root, "rev-parse", "HEAD"), git(remote, "rev-parse", "main")) == before
 
 
+def do_as_told(root):
+    """Run the command that the last sync's message gave."""
+    command = sync.state(root).problem.split("`")[1].split()
+    assert command[0] == "git"
+    user(root, *command[1:])
+
+
 @pytest.mark.parametrize("fetched", [False, True])
 def test_commits_only_the_remote_has_are_for_the_user(root, remote, fetched):
     elsewhere(remote, write("x.md", "x"))
     if fetched:
         git(root, "fetch", "-q")
     untouched(root, remote, MORE)
-    user(root, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main")  # what it said to do
+    do_as_told(root)
     assert sync.run(root, push=True) == "Nothing to commit; pushed"
     assert git(remote, "show", "main:x.md") == "x"
 
@@ -433,6 +440,8 @@ def test_a_remote_made_with_a_readme_is_said(root, home):
     git(home / "readme", "push", "-q", str(home / "remote.git"), "main")
     git(root, "remote", "add", "origin", str(home / "remote.git"))
     untouched(root, home / "remote.git", MORE)
+    do_as_told(root)
+    assert sync.run(root, push=True) == "Nothing to commit; pushed"
 
 
 def test_a_remote_put_back_to_an_older_copy_can_be_pushed_by_hand(root, remote):
@@ -440,11 +449,8 @@ def test_a_remote_put_back_to_an_older_copy_can_be_pushed_by_hand(root, remote):
     add(root)
     sync.run(root, push=True)
     git(remote, "update-ref", "refs/heads/main", "main~1")
-    with pytest.raises(sync.SyncError, match=FEWER) as raised:
-        sync.run(root, push=True)
-    command = str(raised.value).split("`")[1].split()
-    assert command[:2] == ["git", "push"]
-    git(root, *command[1:])
+    untouched(root, remote, FEWER)
+    do_as_told(root)
     add(root)
     assert sync.run(root, push=True).endswith("; pushed")
 
@@ -507,6 +513,18 @@ def test_what_was_taken_out_here_does_not_come_back(root, remote, secret, how):
     assert sync.run(root, push=True).endswith("; pushed")
 
 
+def test_one_of_several_pushed_at_once_does_not_come_back(root, remote):
+    """Git's log names only the last of them, and that one was changed here since."""
+    write("secret.md", "x")(root)
+    sync.run(root)
+    add(root)
+    sync.run(root)
+    sync.run(root, push=True)
+    git(remote, "update-ref", "refs/heads/main", "main~2")
+    user(root, "commit", "-q", "--amend", "-m", "Reworded")
+    untouched(root, remote, FEWER)
+
+
 def test_what_is_taken_out_at_the_same_moment_does_not_come_back(root, remote, secret, monkeypatch):
     add(root)
     real = sync.git
@@ -546,6 +564,15 @@ def test_a_remote_by_another_name_is_used_when_it_is_the_only_one(root, remote):
     git(root, "remote", "add", "gitlab", "/nowhere")
     with pytest.raises(sync.SyncError, match="a choice: github, gitlab"):
         sync.run(root, push=True)
+
+
+def test_a_branch_made_from_another_here_is_pushed_under_its_own_name(root, remote):
+    before = git(remote, "rev-parse", "main")
+    git(root, "checkout", "-q", "-b", "try", "--track", "main")
+    add(root)
+    assert sync.run(root, push=True).endswith("; pushed")
+    assert git(remote, "rev-parse", "main") == before
+    assert git(remote, "rev-parse", "try") == git(root, "rev-parse", "HEAD")
 
 
 def test_a_tag_named_like_the_branch_does_not_matter(root, remote):
@@ -711,9 +738,13 @@ def test_a_push_that_fails_is_not_forgotten_by_a_commit_that_works(root, remote,
         add(root)
         with pytest.raises(sync.SyncError):
             sync.run(root, push=True)
+        (root / ".git" / "index.lock").write_text("")
+        with pytest.raises(sync.SyncError):
+            sync.run(root)
+        (root / ".git" / "index.lock").unlink()
         sync.run(root)
         assert not sync.due(root, 10)
-    assert f"hasn't synced since {now:%Y-%m-%d}: git ls-remote failed" in sync.trouble(root)
+    assert f"hasn't synced since {now:%Y-%m-%d}" in sync.trouble(root)
     remote.with_name("away").rename(remote)
     sync.run(root, push=True)
     assert sync.trouble(root) == ""

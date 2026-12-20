@@ -87,9 +87,11 @@ def run(root: Path, message: str = "", *, push: bool = False, wait: float = 30) 
             if push:
                 pushing = True
                 done += f"; {send(root)}"
-        except (SyncError, data.DataError) as error:
+        except SyncError as error:
             now = clock.now()
-            save(root, State(now, before.failing_since or now, str(error), pushing))
+            save(
+                root, State(now, before.failing_since or now, str(error), pushing or before.pushing)
+            )
             raise
         # A push that failed still has, until one works.
         still = before.pushing and not push
@@ -176,7 +178,8 @@ def send(root: Path) -> str:
     remote = remote_for(root, branch)
     if remote is None:
         return "no remote to push to"
-    merge = ask(root, "config", f"branch.{branch}.merge") or head
+    own = ask(root, "config", f"branch.{branch}.remote") == remote
+    merge = (own and ask(root, "config", f"branch.{branch}.merge")) or head
     usual = f"refs/remotes/{remote}/{merge.removeprefix('refs/heads/')}"  # git's name for it
     ours = git(root, "rev-parse", "--verify", "HEAD")
     try:
@@ -188,26 +191,28 @@ def send(root: Path) -> str:
     if ours == theirs:
         return "nothing to push"
     if theirs:
-        check_remote(root, ours, theirs, usual, f"{remote} {head}:{merge}")
+        check_remote(root, ours, theirs, usual, remote, f"{head}:{merge}")
     # Only if the remote is still as it was. It's never forced: ours has all of theirs.
     lease = f"--force-with-lease={merge}:{theirs}"
     git(root, "push", "--quiet", lease, remote, f"{ours}:{merge}", wait=NETWORK_WAIT)
     return "pushed"
 
 
-def check_remote(root: Path, ours: str, theirs: str, usual: str, where: str) -> None:
-    """Raise unless pushing would only add to the remote."""
-    remote = where.partition(" ")[0]
+def check_remote(root: Path, ours: str, theirs: str, usual: str, remote: str, refs: str) -> None:
+    """Raise unless pushing would only add to the remote, and nothing it once had."""
     if ask(root, "merge-base", "--is-ancestor", theirs, ours) is None:
+        name = refs.partition(":")[2].removeprefix("refs/heads/")
         raise SyncError(
-            f"{remote} has commits that aren't here; unless they were taken out on purpose, bring"
-            f" them in by hand in {root}, with `git pull`"
+            f"{remote} has commits that aren't here. To bring them in, run `git pull --no-rebase"
+            f" --allow-unrelated-histories {remote} {name}` in {root}. If they were taken out here"
+            " on purpose, force-push by hand instead"
         )
-    if had(root, usual) & set(git(root, "rev-list", f"{theirs}..{ours}").split()):
+    adds = ("rev-list", "--count", "--ignore-missing", ours, f"^{theirs}")
+    if git(root, *adds) != git(root, *adds, *(f"^{commit}" for commit in had(root, usual))):
         raise SyncError(
             f"{remote} no longer has commits it had, and pushing would bring them back. If they"
             f" were taken out on purpose, take them out in {root} too. If not, run"
-            f" `git push {where}` there"
+            f" `git push {remote} {refs}` there"
         )
 
 
