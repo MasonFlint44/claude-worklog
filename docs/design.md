@@ -69,17 +69,20 @@ Principles:
   10 minutes (a setting), since a commit for each message would be hundreds a day and the
   entries are on disk either way. Finished work, such as a wrap, syncs at once.
 - One sync runs at a time, behind a lock of its own, so recording never waits for git. A
-  migration holds the same lock: a sync from any version, old sessions included, must not
-  commit a folder that's half migrated.
+  migration holds the same lock, so a sync from any version, old sessions included, waits
+  while it runs. After a crash one may commit a folder that's half migrated; nothing is
+  missing from it, and the migration goes on from there.
 - Offline, commits wait for the next sync that gets through.
-- When the remote has commits that aren't here, they're brought in and pushed if no file was
-  changed on both sides. Files are taken whole. Git merging two versions of a log, or taking
-  one session's for another's that was renamed, could put an entry where it doesn't belong.
+- Every sync looks at the remote first. What it has that isn't here is brought in if no file
+  was changed on both sides. Files are taken whole: git merging two versions of a log, or
+  taking one session's for another's that was renamed, could put an entry where it doesn't
+  belong.
 - Otherwise nothing changes and the user is told; nothing is ever forced. The same goes when
-  either side changed `format.json`, since old and new formats would mix, and when the
-  remote's history was rewritten, since what was taken out would come back.
-- Stopping a sync stops git too, before the locks are let go. While git replaces files it
-  holds the locks itself, so they last until it's done even if worklog is killed.
+  - either side changed `format.json`, since old and new formats would mix;
+  - commits both sides had were taken out of one, to remove a password, say, since the other
+    would bring them back. Worklog keeps its own note of the last commit both had.
+- Stopping a sync stops git too, before the locks are let go. Only while git replaces files
+  is it left to finish, holding the locks itself.
 - It commits only when the data folder is a repository of its own. Inside another, such as
   the user's dotfiles, the log would end up there.
 - It never waits for an answer, such as a password, and ignores the user's hooks, commit
