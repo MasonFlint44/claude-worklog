@@ -30,7 +30,6 @@ Principles:
   nothing. A folder without `format.json` isn't set up: it could be any folder, so worklog
   writes nothing in it and says so.
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
-  Every change is committed and pushed in the background, retried when offline.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
   - **What scripts record** is JSONL: entries, day plans, follow-ups.
@@ -64,6 +63,34 @@ Principles:
   format only ever gains optional fields. Missing or damaged, nothing is recorded, since
   what's private isn't known; worklog says so at once, on the user's next message.
 
+### Keeping it in git
+
+- `worklog sync` commits what changed and pushes it. In the background that's at most every
+  10 minutes (a setting), since a commit for each message would be hundreds a day and the
+  entries are on disk either way. Finished work, such as a wrap, syncs at once.
+- One sync runs at a time, behind a lock of its own, so recording never waits for git. A
+  migration holds the same lock, so a sync from any version, old sessions included, waits
+  while it runs. After a crash one may commit a folder that's half migrated; nothing is
+  missing from it, and the migration goes on from there.
+- Offline, commits wait for the next sync that gets through.
+- A push only ever adds to the remote. Nothing is pushed, and the user is told, when the
+  remote
+  - has commits that aren't here. The user brings them in: git merging two versions of a log,
+    or taking one session's for another's that was renamed, could put an entry where it
+    doesn't belong, so worklog doesn't do it unasked. One machine writes, so it's rare.
+  - no longer has commits it had, such as when a password was taken out, since pushing would
+    bring them back. Git's own log of the remote's branch says what it had. Before git 2.31
+    that log can miss what a clone started with, so 2.31 is the oldest supported.
+
+  A branch that isn't on the remote yet, or a new remote, gets everything.
+- Stopping a sync stops git too, before the lock is let go.
+- It commits only when the data folder is a repository of its own. Inside another, such as
+  the user's dotfiles, the log would end up there.
+- It never waits for an answer, such as a password, and ignores the user's hooks, commit
+  signing and ignore lists, which are meant for other repositories.
+- Being offline for a while is normal, so a failure is said at session start only once it
+  has lasted a day, with the reason.
+
 ### Changing the format
 
 - `format.json` holds a version for each kind of file. A session looks up only the kind it's
@@ -78,7 +105,8 @@ Principles:
 
   Every release relies on this rule, so it was there from the start.
 - A migration runs by itself, in the background, when a kind is in an older format or
-  anything is waiting in `migrate/`. It has a lock of its own, so only one session runs it:
+  anything is waiting in `migrate/`. It holds the lock syncs use, so only one session runs
+  it and no sync commits it halfway:
   1. Commit the folder as it is. If that fails, nothing has been touched.
   2. Set the old files aside: under the short lock, rename what changed (`entries/`, or for
      settings `settings.toml`, `tables/`, `guides/` and `skills/`) into a new folder in

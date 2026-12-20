@@ -3,6 +3,9 @@
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
 worklog plan [DAY]            the day's plan (YYYY-MM-DD; today without it) and what changed
+worklog sync [MESSAGE]        commit what changed in the data folder
+    --push                    and push it, if there's a remote
+    --if-due                  only if the last sync was `sync_minutes` ago
 worklog addons                the add-ons in settings, and the folder of each that's on
 worklog settings list         every setting and table row, and who set it
 worklog settings get NAME     one setting, table, row (table.row) or field (table.row.field)
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 import time
 import traceback
@@ -21,7 +25,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, clock, config, data, guide, paths, plans, recording
+from worklog import addons, clock, config, data, guide, paths, plans, recording, sync
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -60,6 +64,7 @@ def session_text() -> str:
         f"recording.toml has {name!r}, which this version doesn't know, so it may be misspelled"
         for name in sorted(record.unknown)
     ]
+    problems += filter(None, [sync.trouble(folder)])
     if problems:
         text += f" Tell the user: {'; '.join(problems)}."
     return text[:SESSION_TEXT_BUDGET]
@@ -199,6 +204,37 @@ def said(change: plans.Change) -> str:
     return f"changed {at}" + (f", was {span(change.old)}" if moved else "")
 
 
+def run_sync(args: list[str]) -> int:
+    root = paths.data_folder()
+    if root is None:
+        return no_data_folder()
+    push, if_due = "--push" in args, "--if-due" in args
+    message = " ".join(arg for arg in args if arg not in ("--push", "--if-due"))
+    if message.startswith("-"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    # Python's own way with these would leave git running, with the locks let go.
+    before = {
+        number: signal.signal(number, lambda which, _: sys.exit(128 + which))
+        for number in (signal.SIGTERM, signal.SIGHUP)
+        if signal.getsignal(number) == signal.SIG_DFL  # not ignored, as under nohup
+    }
+    try:
+        if not if_due:
+            print(sync.run(root, message, push=push))
+        elif sync.due(root, config.load().settings["sync_minutes"].value):
+            print(sync.run(root, message, push=push, wait=0))
+    except (OSError, data.DataError, sync.SyncError) as error:
+        if if_due and isinstance(error, data.LockedError):
+            return 0  # another sync or a migration is at it
+        print(f"worklog: couldn't sync: {error}", file=sys.stderr)
+        return 1
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+    return 0
+
+
 def no_data_folder() -> int:
     print(f"worklog: no data folder: {paths.data_folder_problem()}", file=sys.stderr)
     return 1
@@ -290,6 +326,8 @@ def main(argv: list[str]) -> int:
         print(folder)
     elif command == ["plan"] and len(argv) <= 2:
         return show_plan(*argv[1:])
+    elif command == ["sync"]:
+        return run_sync(argv[1:])
     elif argv == ["addons"]:
         return run_addons()
     elif argv == ["settings", "list"]:

@@ -33,7 +33,7 @@ From version 0.1.0:
 
 ## Requirements
 
-macOS, Linux or WSL; Python 3.11+, `git` and `gitleaks`; the Jira, Slack and
+macOS, Linux or WSL; Python 3.11+, `git` 2.31+ and `gitleaks`; the Jira, Slack and
 Outlook connectors. Native Windows is on the roadmap (`docs/roadmap.md`).
 
 ## Contributing

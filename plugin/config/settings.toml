@@ -12,3 +12,8 @@ type = "time"
 default = "06:00"
 before = "12:00"
 description = "When a workday starts. Work before this belongs to the day before."
+
+[sync_minutes]
+type = "int"
+default = 10
+description = "How often, at most, changes are committed in the background, in minutes."

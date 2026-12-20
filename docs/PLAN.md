@@ -77,9 +77,11 @@ happens outside this repository, and none of its data comes here.
    what changed, and `worklog plan`; the workday, from the `day_starts` setting; the sample
    data-folder generator. Each later store sets its own columns or fields, with the code
    that uses them. Migrations wait for PR 21: there's nothing to migrate before the release.
-6. **Git sync.** One committer behind a file lock (sessions committing at once otherwise
-   collide on git's index lock); pushes queued and retried, working offline; the age of
-   the oldest unpushed commit for `doctor`. One machine writes.
+6. **Git sync.** `worklog sync`, as in `design.md`, Keeping it in git: one at a time behind a
+   lock migrations share; commits made offline pushed later; a push only adds to the
+   remote; a failure that lasts a day said at session start. Pushing is only on request
+   (`--push`) until PR 17's check is there. One machine writes; bringing in what another
+   pushed can come later, as a PR of its own.
 7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
    caution periods, and key dates, as one table; day types (the day's end, opening and
    closing routines, an early finish; hack, deploy and partial-absence days);
@@ -113,8 +115,9 @@ happens outside this repository, and none of its data comes here.
     (typed, task, agent), through `entries.add`, which skips ignored folders and obeys the
     recording switch; does nothing without a data folder; errors to a file. When nothing can
     be recorded, a folder that can't be written to included, the user is told on that
-    message. A Stop hook records when Claude finished. Tests for every kind of prompt, a
-    scheduled one included, and a timing test.
+    message. A Stop hook records when Claude finished, and runs `worklog sync --if-due`
+    without Claude waiting for it. Tests for every kind of prompt, a scheduled one included,
+    and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
     and plugin tool names. Fixtures are captured, cleaned hook payloads.
@@ -134,23 +137,26 @@ happens outside this repository, and none of its data comes here.
     a `reconstructed` flag and a short note. The idle limits are settings.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
+    Syncs then push without being asked, so git must first be set to keep its log of the
+    remote's branch: after 30 days it drops commits that were taken out.
 18. **Import trial (outside this repo).** The author's history imported into a copy, to
     prove the stores hold real data before the skills are built on them. Fixes go into
     PRs 8–11.
 
 ## Phase 3: Admin
 
-19. **`setup`.** The data folder (local, or a private remote; never public), with
-    `format.json` and `recording.toml`;
-    `WORKLOG_HOME` and access to the folder; "ask first" permission rules for writes;
+19. **`setup`.** The data folder, a git repository (local, or with a private remote;
+    never public), with `format.json` and `recording.toml`; `WORKLOG_HOME` and access to the
+    folder; "ask first" permission rules for writes;
     connectors and tools; the logging text, the ignored folders, auto-update; the main
     settings and standards, each shown with its default and asked about, with "accept
     all defaults". Safe to re-run, and picks up where it stopped. Add-ons add their own
     steps. `setup --remove` undoes what setup added to settings and leaves the data.
 20. **`doctor`.** Health checks, hook errors, prompts of an unknown kind, overrides of
     defaults that have since changed, a custom logging text whose default changed,
-    add-ons listed but missing, `other` growing, unpushed commits, the calendar due for
-    an update, and the plugin update check.
+    add-ons listed but missing, `other` growing, syncs that fail and the age of the oldest
+    unpushed commit, a linked folder or a repository in the data folder, which git wouldn't
+    keep, git older than 2.31, the calendar due for an update, and the plugin update check.
 21. **`settings`, `migrate`.** Migrations, as in `design.md`, Changing the format, tested by
     stopping one at every step and running it again;
     `migrate` retries one that failed, or answers one that needs a decision.

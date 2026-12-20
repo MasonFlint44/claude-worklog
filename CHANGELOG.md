@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.6 — 2026-12-19
+
+- `worklog sync` commits what changed in the data folder, and with `--push` pushes it. A push
+  only ever adds to the remote: when it has commits that aren't here, or no longer has ones
+  it had, nothing is pushed and worklog says what to do.
+- The `sync_minutes` setting: how often changes are committed in the background, 10 minutes
+  by default. Nothing syncs by itself yet.
+- When syncing has failed for a day, worklog says so at session start, with the reason.
+
 ## 0.0.5 — 2026-12-19
 
 - The data folder's format. `format.json` makes a folder a data folder, with a version for
