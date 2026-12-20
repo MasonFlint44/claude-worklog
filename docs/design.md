@@ -77,19 +77,23 @@ Principles:
   - old and new formats never mix, and the folder a file is in says its version.
 
   Every release relies on this rule, so it was there from the start.
-- A migration runs by itself, in the background, one session at a time, for the kinds that
-  changed:
+- A migration runs by itself, in the background, when a kind is in an older format or
+  anything is waiting in `migrate/`. It has a lock of its own, so only one session runs it:
   1. Commit the folder as it is. If that fails, nothing has been touched.
-  2. Set the old files aside: under the lock, rename their folder to a name in `migrate/` that
-     no session writes to, and update `format.json`.
+  2. Set the old files aside: under the short lock, rename what changed (`entries/`, or for
+     settings `settings.toml`, `tables/`, `guides/` and `skills/`) into a new folder in
+     `migrate/`, then update `format.json`. The folder's name starts with the kind, so every
+     version knows those files are missing, and is new each time, so no session writes there.
   3. Convert them there and check that they load. This is outside the lock, so nothing waits.
-  4. Put them back under the lock, a file at a time, with any entries waiting in `migrate/`,
-     leaving out lines that are already there. Then delete what was set aside, and commit.
+  4. Put them back, with any entries waiting in `migrate/` from this version or an older one.
+     Each file is put back and removed from `migrate/` under one hold of the lock, so nothing
+     is added in between. Lines already there are left out, and a file is never written over.
+     Then commit.
 - After a crash or a failure it runs again: what was set aside is still there, and a line
-  that's already back isn't added twice. An older session that adds more starts a new
-  `migrate/entries-<version>/`, which is put back the same way. The user gets one line when
-  it's done; a failure says what still works and what to do, and `/worklog:migrate` retries,
-  or asks when a migration needs a decision.
+  that's already back isn't added twice. Until it's done, plans and settings can't be used,
+  and reading entries says some are missing. The user gets one line when it's done; a failure
+  says what still works and what to do, and `/worklog:migrate` retries, or asks when a
+  migration needs a decision.
 - A short lock covers finding where to write and writing there, so a file can't move in
   between. Sessions wait two seconds for it, so nothing may hold it longer: rename under it,
   convert outside it. It's why the hooks are Python: shell on macOS has no such lock.
