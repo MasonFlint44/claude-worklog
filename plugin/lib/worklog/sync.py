@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 from worklog import clock, data, files, paths
 
@@ -161,6 +162,8 @@ def check(root: Path) -> None:
     for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
         if (folder / name).exists():
             raise SyncError(f"a merge, rebase or the like is under way in {root}")
+    if git(root, "ls-files", "--unmerged"):  # a stash leaves no other sign
+        raise SyncError(f"there are conflicts to settle in {root}")
 
 
 def identity(root: Path) -> dict[str, str]:
@@ -172,27 +175,28 @@ def identity(root: Path) -> dict[str, str]:
 def send(root: Path, lock: int) -> str:
     """Bring in what the remote has, and push what's here. The commit here is looked up once,
     so one the user makes meanwhile is left for the next sync."""
-    branch = git(root, "symbolic-ref", "--short", "HEAD")
-    remote = ask(root, "config", f"branch.{branch}.remote") or "origin"
-    if remote not in git(root, "remote").splitlines():
+    head = git(root, "symbolic-ref", "HEAD")
+    branch = head.removeprefix("refs/heads/")
+    remote = remote_for(root, branch)
+    if remote is None:
         return "no remote to push to"
-    merge = ask(root, "config", f"branch.{branch}.merge") or f"refs/heads/{branch}"
+    merge = ask(root, "config", f"branch.{branch}.merge") or head
+    usual = f"refs/remotes/{remote}/{merge.removeprefix('refs/heads/')}"  # git's name for it
+    record = f"refs/worklog/last/{quote(branch, safe='')}"  # what both had after a sync
     ours = git(root, "rev-parse", "--verify", "HEAD")
-    # The commit both sides had last time. The usual name for it moves when anyone fetches.
-    record = f"refs/worklog/last/{branch}"
-    usual = f"refs/remotes/{remote}/{merge.removeprefix('refs/heads/')}"
-    last = ask(root, "rev-parse", "--verify", record) or ask(root, "rev-parse", "--verify", usual)
     try:
         theirs = git(root, "ls-remote", remote, merge, wait=NETWORK_WAIT).partition("\t")[0]
     except SyncError:
-        if ours != last:
+        if ours != ask(root, "rev-parse", "--verify", usual):
             raise
         return f"nothing to push, and couldn't reach {remote}"
     done = []
     if theirs and ours != theirs:
         if ask(root, "cat-file", "-e", theirs) is None:  # it isn't here yet
-            theirs = fetch(root, remote, merge)
-        check_history(root, ours, theirs, last, remote)
+            fetch = ("fetch", "--quiet", "--no-tags", remote, f"+{merge}:{usual}")
+            git(root, *fetch, wait=NETWORK_WAIT)
+            theirs = git(root, "rev-parse", "--verify", usual)
+        check_history(root, ours, theirs, shared(root, ours, head, usual, record), remote)
         if not is_ancestor(root, theirs, ours):
             ours = bring_in(root, ours, theirs, remote, lock)
             done.append(f"brought in changes from {remote}")
@@ -205,26 +209,42 @@ def send(root: Path, lock: int) -> str:
     return " and ".join(done) or "nothing to push"
 
 
-def fetch(root: Path, remote: str, merge: str) -> str:
-    kept = "refs/worklog/theirs"
-    git(root, "fetch", "--quiet", "--no-tags", remote, f"+{merge}:{kept}", wait=NETWORK_WAIT)
-    return git(root, "rev-parse", "--verify", kept)
+def remote_for(root: Path, branch: str) -> str | None:
+    """The branch's own remote, else origin, else the only one there is."""
+    remotes = git(root, "remote").splitlines()
+    for name in (ask(root, "config", f"branch.{branch}.remote"), "origin"):
+        if name in remotes:
+            return name
+    if len(remotes) > 1:
+        raise SyncError(f"{branch} has no remote set, and there's a choice: {', '.join(remotes)}")
+    return remotes[0] if remotes else None
 
 
-def check_history(root: Path, ours: str, theirs: str, last: str | None, remote: str) -> None:
-    """Raise if commits both sides had were taken out of one: to remove a password, say. The
-    other side would bring them back. Once they're gone from both, it's settled."""
-    if last is None:
-        return
-    here, there = is_ancestor(root, last, ours), is_ancestor(root, last, theirs)
-    related = is_ancestor(root, theirs, ours) or is_ancestor(root, ours, theirs)
-    if (here and there) or (not here and not there and related):
-        return
-    where = "here" if there else f"on {remote}"
-    raise SyncError(
-        f"commits were taken out of the history {where}, and syncing would bring them back;"
-        f" make {root} and {remote} the same by hand"
-    )
+def shared(root: Path, ours: str, head: str, usual: str, record: str) -> list[str]:
+    """Commits that this branch and the remote's have both had: where the remote's has been, by
+    git's own log, if this one has been there too, since the user may have pushed by hand; and
+    after the last sync, since the log is wiped when a password is taken out thoroughly."""
+    past = ("log", "--walk-reflogs", "--format=%H")
+    here = set((ask(root, *past, head, "--") or "").split())
+    there = (ask(root, *past, "--max-count=20", usual, "--") or "").split()
+    both = [commit for commit in there if commit in here or is_ancestor(root, commit, ours)]
+    return list(dict.fromkeys(filter(None, [ask(root, "rev-parse", "--verify", record), *both])))
+
+
+def check_history(root: Path, ours: str, theirs: str, shared: list[str], remote: str) -> None:
+    """Raise if the two can't be brought together: they never were one, or a commit both had
+    was taken out of one, to remove a password, say. The other side would bring it back."""
+    if ask(root, "merge-base", ours, theirs) is None:
+        raise SyncError(
+            f"{remote} has commits with no history in common with this folder; to keep both, run"
+            f" `git pull --no-rebase --allow-unrelated-histories {remote} <branch>` in {root}"
+        )
+    for commit in shared:
+        if is_ancestor(root, commit, ours) != is_ancestor(root, commit, theirs):
+            raise SyncError(
+                f"commits that both {root} and {remote} had were taken out of one of them, and"
+                " syncing would bring them back; take them out of the other too, by hand"
+            )
 
 
 def is_ancestor(root: Path, old: str, new: str) -> bool:
@@ -235,9 +255,7 @@ def bring_in(root: Path, ours: str, theirs: str, remote: str, lock: int) -> str:
     """Combine the remote's commits with the ones here and give the new commit, or raise with
     nothing changed."""
     stop = f"{remote} has commits that aren't here, and "
-    base = ask(root, "merge-base", ours, theirs)
-    if base is None:
-        raise SyncError(f"{stop}they have no history in common with this folder")
+    base = git(root, "merge-base", ours, theirs)
     changed = ("diff", "--name-only", base)
     if any(git(root, *changed, side, "--", paths.FORMAT) for side in (ours, theirs)):
         # One side was migrated, so the other's files are in an older format.

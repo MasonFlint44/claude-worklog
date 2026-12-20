@@ -239,6 +239,21 @@ def test_a_merge_of_the_users_is_left_alone(root):
     assert git(root, "diff", "--cached", "--name-only") == ""
 
 
+def test_conflict_markers_are_never_committed(root):
+    """A stash that conflicts leaves no merge under way."""
+    write("notes.md", "one\n")(root)
+    sync.run(root)
+    write("notes.md", "two\n")(root)
+    user(root, "stash", "-q")
+    write("notes.md", "three\n")(root)
+    sync.run(root)
+    subprocess.run(["git", "stash", "pop"], cwd=root, capture_output=True, check=False)
+    assert "<<<<" in (root / "notes.md").read_text()
+    with pytest.raises(sync.SyncError, match="conflicts to settle"):
+        sync.run(root)
+    assert git(root, "show", "HEAD:notes.md") == "three"
+
+
 def test_no_branch_is_said(root):
     sync.run(root)
     git(root, "checkout", "-q", "--detach")
@@ -504,7 +519,11 @@ def test_a_remote_that_never_had_this_history_is_said(root, home):
     git(home / "readme", *commit, "--allow-empty", "-m", "New")
     git(home / "readme", "push", "-q", str(home / "remote.git"), "main")
     git(root, "remote", "add", "origin", str(home / "remote.git"))
-    untouched(root, home / "remote.git", "no history in common")
+    for _ in range(2):
+        untouched(root, home / "remote.git", "no history in common")
+    pull = ("pull", "-q", "--no-rebase", "--allow-unrelated-histories", "--no-edit")
+    user(root, *pull, "origin", "main")  # what it said to do
+    assert sync.run(root, push=True).endswith("; pushed")
 
 
 @pytest.fixture
@@ -518,7 +537,7 @@ def secret(root, remote):
     return remote.parent / "other"
 
 
-OUT = "commits were taken out of the history"
+OUT = "were taken out of one of them"
 
 
 @pytest.mark.parametrize("more", [False, True])
@@ -530,7 +549,7 @@ def test_what_was_taken_out_on_the_remote_does_not_come_back(root, remote, secre
         git(secret, "commit", "-q", "--allow-empty", "-m", "Clean")
     git(secret, "push", "-q", "--force")
     for _ in range(2):
-        untouched(root, remote, f"{OUT} on origin")
+        untouched(root, remote, OUT)
         if fetched:
             git(root, "fetch", "-q")
     git(root, "reset", "-q", "--hard", git(remote, "rev-parse", "main"))  # the user settles it
@@ -541,12 +560,26 @@ def test_what_was_taken_out_on_the_remote_does_not_come_back(root, remote, secre
 
 def test_what_was_taken_out_here_does_not_come_back(root, remote, secret):
     git(root, "reset", "-q", "--hard", "HEAD~1")
-    untouched(root, remote, f"{OUT} here")
-    untouched(root, remote, f"{OUT} here")
+    untouched(root, remote, OUT)
+    untouched(root, remote, OUT)
     assert not (root / "secret.md").exists()
     git(root, "push", "-q", "--force", "origin", "main")  # the user settles it
     write("new.md", "x")(root)
     assert sync.run(root, push=True).endswith("; pushed")
+
+
+def test_what_was_taken_out_thoroughly_does_not_come_back(root, remote, secret):
+    """With git's own log wiped too, as guides to removing a password say."""
+    git(root, "reset", "-q", "--hard", "HEAD~1")
+    git(root, "reflog", "expire", "--expire=now", "--all")
+    git(root, "gc", "-q", "--prune=now")
+    untouched(root, remote, OUT)
+
+
+def test_a_remote_set_up_by_hand_works(root, remote):
+    git(root, "config", "--unset", "remote.origin.fetch")
+    elsewhere(remote, write("x.md", "x"))
+    assert sync.run(root, push=True).endswith("brought in changes from origin")
 
 
 def test_what_the_user_pushed_before_the_first_sync_counts_too(root, remote, secret):
@@ -554,7 +587,7 @@ def test_what_the_user_pushed_before_the_first_sync_counts_too(root, remote, sec
     git(root, "fetch", "-q")
     git(secret, "reset", "-q", "--hard", "HEAD~1")
     git(secret, "push", "-q", "--force")
-    untouched(root, remote, f"{OUT} on origin")
+    untouched(root, remote, OUT)
 
 
 def test_what_is_taken_out_at_the_same_moment_does_not_come_back(root, remote, secret, monkeypatch):
@@ -572,14 +605,119 @@ def test_what_is_taken_out_at_the_same_moment_does_not_come_back(root, remote, s
     assert "secret.md" not in git(remote, "ls-tree", "--name-only", "main")
 
 
-def test_histories_rewritten_apart_are_not_combined(root, remote, secret):
+def test_taken_out_on_both_sides_is_settled(root, remote, secret):
+    """Even with different commits since."""
     for folder in (secret, root):
         git(folder, "reset", "-q", "--hard", "HEAD~1")
         write(f"{folder.name}.md", "x")(folder)
         git(folder, "add", "-A")
         git(folder, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "S")
     git(secret, "push", "-q", "--force")
+    assert sync.run(root, push=True).endswith("brought in changes from origin and pushed")
+    assert sorted(path.name for path in root.glob("*.md")) == ["log.md", "other.md"]
+    assert "secret.md" not in git(remote, "ls-tree", "--name-only", "main")
+
+
+def user(folder, *args):
+    git(folder, "-c", "user.name=S", "-c", "user.email=s@example.com", *args)
+
+
+@pytest.mark.parametrize("how", ["reset here", "amended here", "reset there", "fetched since"])
+def test_what_the_user_pushed_by_hand_is_not_brought_back_either(root, remote, how):
+    write("secret.md", "x")(root)
+    write("kept.md", "x")(root)
+    sync.run(root)
+    git(root, "push", "-q", "origin", "main")
+    if how == "reset here":
+        git(root, "reset", "-q", "--hard", "HEAD~1")
+    elif how == "amended here":
+        git(root, "rm", "-q", "secret.md")
+        user(root, "commit", "-q", "--amend", "-m", "Without")
+    else:
+        git(remote, "update-ref", "refs/heads/main", "main~1")
+    if how == "fetched since":
+        git(root, "fetch", "-q")
     untouched(root, remote, OUT)
+    untouched(root, remote, OUT)
+
+
+def test_what_was_brought_in_by_a_sync_that_could_not_push_counts(root, remote, monkeypatch):
+    elsewhere(remote, write("secret.md", "x"))
+    add(root)
+    real = sync.git
+
+    def refused(folder, *args, **more):
+        if args[0] == "push":
+            raise sync.SyncError("refused")
+        return real(folder, *args, **more)
+
+    monkeypatch.setattr(sync, "git", refused)
+    with pytest.raises(sync.SyncError, match="refused"):
+        sync.run(root, push=True)
+    monkeypatch.setattr(sync, "git", real)
+    assert (root / "secret.md").exists()
+    git(remote, "update-ref", "refs/heads/main", "main~1")
+    untouched(root, remote, OUT)
+
+
+# ---- a first push ----
+
+
+@pytest.fixture
+def clone(root, remote, home, monkeypatch):
+    """A data folder cloned from the remote, as on a new machine. It has never synced."""
+    git(home, "clone", "-q", str(remote), "clone")
+    monkeypatch.setenv("WORKLOG_HOME", str(home / "clone"))
+    return home / "clone"
+
+
+def test_a_clone_takes_what_was_fetched(clone, remote):
+    """The remote's commit isn't one this folder ever had, so none was taken out."""
+    elsewhere(remote, write("x.md", "x"))
+    git(clone, "fetch", "-q")
+    assert sync.run(clone, push=True) == "Nothing to commit; brought in changes from origin"
+
+
+def test_a_clone_keeps_being_told_what_conflicts(clone, remote):
+    elsewhere(remote, write("settings.toml", "a = 1\n"))
+    write("settings.toml", "a = 2\n")(clone)
+    untouched(clone, remote, r"both sides changed settings\.toml")
+    untouched(clone, remote, r"both sides changed settings\.toml")
+
+
+def test_a_bring_in_that_found_the_folder_busy_is_done_next_time(clone, remote, monkeypatch):
+    elsewhere(remote, write("x.md", "x"))
+    monkeypatch.setattr(data, "LOCK_WAIT", 0.05)
+    monkeypatch.setattr(data.locked.__wrapped__, "__defaults__", (0.05, data.LOCK))
+    with data.locked(clone), pytest.raises(data.LockedError):
+        sync.run(clone, push=True)
+    assert sync.run(clone, push=True).endswith("brought in changes from origin")
+
+
+def test_a_remote_by_another_name_is_used_when_it_is_the_only_one(root, remote):
+    git(root, "remote", "rename", "origin", "github")
+    git(root, "config", "branch.main.remote", ".")  # as when made from a branch here
+    add(root)
+    assert sync.run(root, push=True).endswith("; pushed")
+    git(root, "remote", "add", "gitlab", "/nowhere")
+    with pytest.raises(sync.SyncError, match="a choice: github, gitlab"):
+        sync.run(root, push=True)
+
+
+def test_a_tag_named_like_the_branch_does_not_matter(root, remote):
+    git(root, "tag", "main")
+    add(root)
+    sync.run(root, push=True)
+    assert git(remote, "for-each-ref", "--format=%(refname)") == "refs/heads/main"
+    assert git(remote, "rev-parse", "main") == git(root, "rev-parse", "HEAD")
+
+
+def test_a_branch_renamed_under_its_old_name_still_syncs(root, remote):
+    git(root, "branch", "-m", "main/2027")
+    git(remote, "branch", "-m", "main", "old")
+    git(root, "config", "branch.main/2027.merge", "refs/heads/new")
+    add(root)
+    assert sync.run(root, push=True).endswith("; pushed")
 
 
 def test_an_ignored_file_is_not_replaced(root, remote):
