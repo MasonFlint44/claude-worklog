@@ -42,13 +42,13 @@ Principles:
   ```
   format.json                            each kind of file's version
   recording.toml                         on or off, and the ignored folders
-  settings.toml  tables/  guides/  skills/    the user's changes
+  settings.toml  tables/  guides/  skills/    the user's changes, and their calendar
   entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
   ledgers/                               what's worked out or agreed: cards, time, follow-ups
-  reference/                             calendar, people, project notes
+  reference/                             people, project notes
   ```
 
 - **Entries** are the log, one file per session per day, so parallel sessions never write to
@@ -187,7 +187,7 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Time goes to the session the user typed in last. Finishing something stops only its
   own session; lunch, breaks, meetings and the end of the day stop all of them.
 - A session idle past a limit stops counting; after the day's end a shorter silence
-  stops the clock. Work before 6:00 AM (the `day_starts` setting) belongs to the day before.
+  stops the clock.
 - Categories, chosen by the first rule that fits:
   1. a scheduled meeting, preparing for it, or writing it up → `meetings`
   2. lunch or a break → `break`
@@ -208,11 +208,32 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   is `work`. Scheduled pairing looks like a meeting, so it's one unless the user says not.
 - Tags: `focus` (an hour or more on one task with no switch, break or meeting: what
   happened, not what was planned, which the day ledger compares), `unplanned` (on something
-  that wasn't in the plan at the time), `lunch` and `after-hours` are computed; `testing`, `comms`
+  that wasn't in the plan at the time), `lunch` and `off-hours` are computed; `testing`, `comms`
   and `incident` are recorded. `testing` goes by what the time is for: finding out whether
   a change works counts, even with a script that's kept; building something doesn't, a
   change's automated tests and the test runs along the way included.
 - Categories and tags are tables, so a team can add one.
+
+### Days and dates
+
+- The user's week is a table with a row per weekday: whether they work, and from when to
+  when. The calendar is a table of the dates that differ, each with a kind: holiday, time
+  off, freeze, caution or key date. Being tables, a team's add-on can bring its dates, and
+  the user can turn one off.
+- A kind says what it rules out: work, card work, releases, or releases that aren't
+  low-risk. That's all the code knows about it, so a team adds its own kinds, such as a day
+  for other projects. When kinds overlap, what one rules out stays out.
+- Time off can be for part of one day, which also covers finishing early once.
+- Dates that repeat are listed one by one. Hours that end before they start, or a row that
+  can't be right, are said, and the day is as usual.
+- `worklog dates` does the counting, so Claude doesn't. The days from one date to another
+  leave out the first and include the last: the notice a change gives. It says what was
+  left out and why, and when a date is past the last holiday it knows, since later ones may
+  be missing.
+- Work past midnight counts toward the day before, until 4:00 AM (the `day_starts` setting):
+  a wrap at 12:30 is for the day that's ending. That's only for the log, the plan and the
+  wrap. Due dates, messages and "tomorrow" go by the calendar, and entries keep their real
+  time. Between midnight and then, skills are told both days.
 
 ### Planned and actual
 
@@ -231,7 +252,7 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 
 - **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
-  day types, wait types and **standards** (practices with an id, text, on/off, their
+  the week, the calendar, kinds of day, wait types and **standards** (practices with an id, text, on/off, their
   numbers, the skills and card statuses they apply to, and optionally a script check). A
   row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.

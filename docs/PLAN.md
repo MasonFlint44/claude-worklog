@@ -82,13 +82,12 @@ happens outside this repository, and none of its data comes here.
    remote; a failure that lasts a day said at session start. Pushing is only on request
    (`--push`) until PR 17's check is there. One machine writes; bringing in what another
    pushed can come later, as a PR of its own.
-7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
-   caution periods, and key dates, as one table; day types (the day's end, opening and
-   closing routines, an early finish; hack, deploy and partial-absence days);
-   working-day math, including time-boxed dates; the workday printed on the "Loaded" line
-   of `worklog guide`, since after midnight `date` gives the next day. Settings: working
-   days; when work starts and ends, for every day or one weekday (an early Monday); lunch.
-   One date can end early too. An add-on can set a team's defaults.
+7. **Calendar and date math.** As in `design.md`, Days and dates: the user's week, with each
+   day's hours; the calendar, with holidays, time off, freezes, caution periods and key
+   dates; kinds of day; lunch; `worklog dates`; the day the log is on, on the "Loaded"
+   line, after midnight. How a day opens and closes comes with `daily-plan` and
+   `daily-wrap`, deploy days with the cards' plans, and the date an investigation is due
+   with `card-plan`.
 
 ## Phase 1: Stores
 
@@ -132,7 +131,7 @@ happens outside this repository, and none of its data comes here.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
-    untracked, tag totals, after-hours, focus planned and done (how long without a switch
+    untracked, tag totals, off-hours, focus planned and done (how long without a switch
     counts as focus is a setting, an hour by default), time on what was planned at the time,
     a `reconstructed` flag and a short note. The idle limits are settings.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
@@ -165,8 +164,8 @@ happens outside this repository, and none of its data comes here.
 
 22. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an
     offer to record a missed 1:1 debrief); the calendar under the privacy rule; the
-    schedule (timed items, clashes, the focus block; the hold and the stretch list as
-    settings); the board read compared with the ledger; the WIP limit and silent cards
+    schedule (timed items, clashes, what the day opens and closes with, the focus block;
+    the hold and the stretch list as settings); the board read compared with the ledger; the WIP limit and silent cards
     when those standards are on; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
     meeting prep due. The command that saves a plan refuses an unknown category or a blank
@@ -177,7 +176,7 @@ happens outside this repository, and none of its data comes here.
     reviews given, including ones submitted by hand on GitHub, and reviews still owed;
     decisions, waits and evidence filed, a decision replacing the one it overrides; card
     comment drafts; the ledgers; deploy steps and key dates due; Done and Tomorrow;
-    tomorrow's prep and time off chained in; the close check; the after-hours addendum.
+    tomorrow's prep and time off chained in; the close check; the off-hours addendum.
     Something already shared is corrected with a dated addendum, so nobody's copy
     changes silently.
 24. **`daily-standup`.** The line rules; posted only when asked. Corrections to
@@ -191,9 +190,9 @@ happens outside this repository, and none of its data comes here.
 ## Phase 5: Cards and the rest
 
 26. **`card-plan`.** Card kind; Claude's draft estimate (low, likely, high from past
-    card time) for the user to correct; pieces of about 5 days (a setting); investigation cards
-    (time-boxed, no buffer, findings become cards); tracking cards; no estimate when the
-    start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
+    card time) for the user to correct; pieces of about 5 days (a setting); investigation
+    cards (time-boxed, due the working day after the time runs out, no buffer, findings
+    become cards); tracking cards; no estimate when the start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
     night (a setting caps evening deploys a week, off by default); one checkpoint;
     checklist rows by kind; the card's working plan; project notes read and written
     back; re-planning with the notice for a moved date.
