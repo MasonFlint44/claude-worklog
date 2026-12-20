@@ -82,8 +82,11 @@ def test_a_damaged_format_file_is_said_and_entries_are_set_aside(root, text):
 
 
 def test_a_folder_that_is_not_set_up_is_left_alone(tmp_path):
-    with pytest.raises(data.DataError, match="isn't set up"):
+    with pytest.raises(data.DataError, match="nothing is being recorded"):
         add(tmp_path)
+    now = datetime.fromisoformat("2026-03-10T08:00-05:00")
+    with pytest.raises(data.DataError, match="isn't set up"):
+        plans.save(tmp_path, DAY, sample_data.PLAN, "06:00", now)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -174,6 +177,13 @@ def test_plans_and_settings_set_aside_cannot_be_used_until_they_are_back(root):
     assert problems == []
 
 
+def test_another_kind_with_a_longer_name_is_not_this_one(root):
+    """An add-on's kinds can be called anything."""
+    (root / "migrate" / "plans-team-1").mkdir(parents=True)
+    assert data.problems(root) == []
+    assert data.set_aside(root, "plans-team")
+
+
 @pytest.mark.parametrize("name", ["format.json", "recording.toml"])
 def test_a_file_nested_too_deeply_is_said(root, name):
     text = "[" * 100_000 if name == "format.json" else "on = " + "[" * 100_000
@@ -220,7 +230,10 @@ def test_reading_waits_for_files_that_are_being_moved(root):
     while_locked(
         root,
         lambda: found.extend(entries.read(root, DAY, "06:00", problems)),
-        lambda: ((root / "migrate").mkdir(), (root / "entries").rename(root / "migrate/entries-x")),
+        lambda: (
+            (root / "migrate").mkdir(),
+            (root / "entries").rename(root / "migrate/entries-1-x"),
+        ),
     )
     assert found == []
     assert "they're missing here" in problems[0]

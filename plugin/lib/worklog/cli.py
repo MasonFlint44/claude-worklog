@@ -56,6 +56,10 @@ def session_text() -> str:
         for path in record.ignored
         if not os.path.isdir(path)  # noqa: PTH112 (it never raises)
     ]
+    problems += [
+        f"recording.toml has {name!r}, which this version doesn't know, so it may be misspelled"
+        for name in sorted(record.unknown)
+    ]
     if problems:
         text += f" Tell the user: {'; '.join(problems)}."
     return text[:SESSION_TEXT_BUDGET]
@@ -147,8 +151,9 @@ def show_plan(day: str = "") -> int:
     problems: list[str] = []
     try:
         when = date.fromisoformat(day) if day else today()
-        plan = plans.read(root, when, problems)
-    except (ValueError, data.DataError) as error:
+        with data.locked(root):  # so a migration can't move the file first
+            plan = plans.read(root, when, problems)
+    except (ValueError, OSError, data.DataError) as error:
         print(f"worklog: {error}", file=sys.stderr)
         return 1
     if plan.history:

@@ -25,6 +25,7 @@ FILE = "recording.toml"
 class Recording:
     on: bool
     ignored: tuple[str, ...]  # full paths
+    unknown: tuple[str, ...] = ()  # fields from a later version, or misspelled
 
     def allows(self, folder: str | Path) -> bool:
         """Whether work in `folder` is recorded. An ignored folder covers everything in it,
@@ -36,8 +37,9 @@ class Recording:
         if not os.path.isabs(folder):
             return False  # where it is isn't known
         ignored = {name for path in self.ignored for name in names(path)}
-        real = Path(os.path.realpath(folder))
-        return not any(ignored & names(str(up)) for up in (real, *real.parents))
+        # Where it is, and how it was reached: a link in an ignored folder is in it too.
+        paths = (Path(os.path.realpath(folder)), Path(os.path.normpath(folder)))
+        return not any(ignored & names(str(up)) for path in paths for up in (path, *path.parents))
 
 
 def names(path: str) -> set[str | tuple[int, int]]:
@@ -66,7 +68,7 @@ def load(root: Path) -> Recording:
     for item, expanded in zip(ignored, full, strict=True):
         if not os.path.isabs(expanded):
             raise stopped(path, f"{item!r} isn't a full path")
-    return Recording(on, tuple(full))
+    return Recording(on, tuple(full), tuple(found.keys() - {"on", "ignored"}))
 
 
 def stopped(path: Path, why: str) -> DataError:

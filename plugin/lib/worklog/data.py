@@ -110,9 +110,9 @@ def folder(root: Path, kind: str, *, adding: bool = False) -> Path:
 
 
 def set_aside(root: Path, kind: str) -> bool:
-    """Whether any of that kind are in migrate/, in a folder named <kind>-…, waiting to be
+    """Whether any of that kind are in migrate/, in a folder named <kind>-<version>…, waiting to be
     put back."""
-    return any((root / "migrate").glob(f"{kind}-*"))
+    return any((root / "migrate").glob(f"{kind}-[0-9]*"))
 
 
 @contextmanager

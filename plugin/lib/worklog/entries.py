@@ -4,7 +4,7 @@
 
 Each session has its own file, so sessions never write to the same one. The date is the
 calendar's, so recording needs no settings; which workday a late night belongs to is worked
-out when it's read. Times are to the millisecond, so no two lines are the same and a
+out when it's read. Times are to the microsecond, so no two lines are the same and a
 migration can tell what it has already put back. What was typed is never kept, only when and where.
 """
 
@@ -27,11 +27,19 @@ def add(
     folder. Fields that are None are left out."""
     if not SESSION.fullmatch(session):
         raise ValueError(f"{session!r} isn't a session id")
+    before = recording.load(root)
+    if not before.allows(folder):
+        return False
     now = now or clock.now()
-    entry = {"time": now.isoformat(timespec="milliseconds"), "kind": kind, "folder": folder}
+    if now.tzinfo is None:
+        raise ValueError(f"{now} has no time zone")
+    entry = {"time": now.isoformat(timespec="microseconds"), "kind": kind, "folder": folder}
     entry.update((name, value) for name, value in about.items() if value is not None)
     with data.locked(root):
-        if not recording.load(root).allows(folder):  # under the lock: it may have just changed
+        # It may have just changed. Only then is the folder looked up again, since a slow disk
+        # here would keep every session waiting.
+        latest = recording.load(root)
+        if latest != before and not latest.allows(folder):
             return False
         where = data.folder(root, "entries", adding=True)
         files.append_lines(where / now.date().isoformat() / f"{session}.jsonl", [entry])

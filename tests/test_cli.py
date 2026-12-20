@@ -117,6 +117,11 @@ def test_a_log_that_is_not_being_kept_is_said(home, text, said):
             'on = true\nignored = ["/nowhere/*"]',
             "the ignored folder /nowhere/* doesn't exist",
         ),
+        (
+            "recording.toml",
+            'on = true\nignored = []\nignore = ["~/personal"]',
+            "recording.toml has 'ignore', which this version doesn't know",
+        ),
     ],
 )
 def test_a_problem_with_the_folder_is_said_while_the_log_is_kept(home, file, text, said):

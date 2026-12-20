@@ -157,6 +157,32 @@ def test_a_folder_ignored_through_a_link_is_ignored_where_it_is(root, tmp_path):
     assert add(root, tmp_path / "real" / "app") is False
 
 
+def test_a_link_out_of_an_ignored_folder_is_ignored_too(root, tmp_path):
+    (tmp_path / "private").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "private" / "diary").symlink_to(tmp_path / "elsewhere")
+    record(root, f'on = true\nignored = ["{tmp_path}/private"]\n')
+    assert add(root, tmp_path / "private" / "diary") is False
+    assert add(root, tmp_path / "elsewhere") is True
+
+
+def test_a_slow_folder_is_looked_up_without_the_lock(root, monkeypatch):
+    record(root, 'on = true\nignored = ["/private"]\n')
+    allows = recording.Recording.allows
+
+    def checked(self, folder):
+        with data.locked(root, wait=0):  # raises if it's held
+            return allows(self, folder)
+
+    monkeypatch.setattr(recording.Recording, "allows", checked)
+    assert add(root) is True
+
+
+def test_a_time_without_a_zone_is_refused(root):
+    with pytest.raises(ValueError, match="no time zone"):
+        add(root, now=datetime(2026, 3, 10, 10))
+
+
 def test_a_home_folder_can_be_written_with_a_tilde(root, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     record(root, 'on = true\nignored = ["~/personal"]\n')
@@ -252,7 +278,6 @@ def test_a_cut_off_line_that_is_not_the_last_is_said(root):
 def test_entries_in_the_same_second_are_different_lines(root):
     for _ in range(3):
         entries.add(root, "s1", "typed", "/work")
-        time.sleep(0.002)
     [path] = (root / "entries").glob("*/s1.jsonl")
     assert len(set(path.read_text().splitlines())) == 3
 
