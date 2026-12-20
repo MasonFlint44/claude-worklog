@@ -2,9 +2,9 @@
 
 ## 0.0.6 — 2026-12-19
 
-- `worklog sync` commits what changed in the data folder, and with `--push` pushes it. Changes
-  the remote has are brought in when no file was changed on both sides; nothing is ever
-  forced, and what was taken out of the history doesn't come back.
+- `worklog sync` commits what changed in the data folder, and with `--push` pushes it. A push
+  only ever adds to the remote: when it has commits that aren't here, or no longer has ones
+  it had, nothing is pushed and worklog says what to do.
 - The `sync_minutes` setting: how often changes are committed in the background, 10 minutes
   by default. Nothing syncs by itself yet.
 - When syncing has failed for a day, worklog says so at session start, with the reason.

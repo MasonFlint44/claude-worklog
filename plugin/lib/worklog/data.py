@@ -122,10 +122,9 @@ def set_aside(root: Path, kind: str) -> bool:
 
 
 @contextmanager
-def locked(root: Path, wait: float = LOCK_WAIT, lock: str = LOCK) -> Iterator[int]:
+def locked(root: Path, wait: float = LOCK_WAIT, lock: str = LOCK) -> Iterator[None]:
     """Hold the folder while finding where to write and writing there, so files can't move
-    or change in between. The system releases it once every
-    process that has the handle it gives is gone."""
+    or change in between. The system releases it if the process dies."""
     if not (root / paths.FORMAT).exists():
         raise DataError(f"{root} isn't set up as a worklog folder")
     handle = os.open(root / lock, os.O_RDWR | os.O_CREAT, 0o600)
@@ -139,6 +138,6 @@ def locked(root: Path, wait: float = LOCK_WAIT, lock: str = LOCK) -> Iterator[in
                 if time.monotonic() > until:
                     raise LockedError(f"{root} has been locked for over {wait:g} seconds") from None
                 time.sleep(0.01)
-        yield handle
+        yield
     finally:
         os.close(handle)

@@ -4,10 +4,9 @@ One sync runs at a time, behind its own lock, so recording never waits for git. 
 holds the same lock, or a sync could commit a folder that's half migrated. Sessions still open
 from before an update rely on that, so it can't change.
 
-The remote is looked at first. When it has commits that aren't here, they're brought in if no
-file was changed on both sides. Files are taken whole: git merging lines, or taking one log for
-another that was renamed, could put an entry where it doesn't belong. Nothing is ever forced;
-the rest is for the user.
+It only ever adds to the remote. When the remote has commits that aren't here, or no longer has
+ones it had, the rest is for the user: git merging two versions of a log could put an entry
+where it doesn't belong.
 
 Git runs in the background here, so nothing may wait for an answer: not a password or a
 signing passphrase.
@@ -27,9 +26,8 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import quote
 
-from worklog import clock, data, files, paths
+from worklog import clock, data, files
 
 STATE = ".sync.json"  # how the last sync went; not committed
 STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -60,8 +58,6 @@ QUIET = {
 SETTINGS = {
     "commit.gpgSign": "false",
     "push.gpgSign": "false",
-    "merge.autoStash": "false",
-    "merge.verifySignatures": "false",
     "core.hooksPath": os.devnull,
     "core.excludesFile": str(data.GITIGNORE),
     "core.attributesFile": os.devnull,
@@ -84,13 +80,13 @@ class State:
 
 def run(root: Path, message: str = "", *, push: bool = False, wait: float = 30) -> str:
     """Commit and, with `push`, push to the remote if there is one. Says what was done."""
-    with data.locked(root, wait, data.SYNC_LOCK) as lock:
+    with data.locked(root, wait, data.SYNC_LOCK):
         before, pushing = state(root), False
         try:
             done = commit(root, message)
             if push:
                 pushing = True
-                done += f"; {send(root, lock)}"
+                done += f"; {send(root)}"
         except (SyncError, data.DataError) as error:
             now = clock.now()
             save(root, State(now, before.failing_since or now, str(error), pushing))
@@ -172,9 +168,9 @@ def identity(root: Path) -> dict[str, str]:
     return {name: value for name, value in names.items() if not ask(root, "config", name)}
 
 
-def send(root: Path, lock: int) -> str:
-    """Bring in what the remote has, and push what's here. The commit here is looked up once,
-    so one the user makes meanwhile is left for the next sync."""
+def send(root: Path) -> str:
+    """Push what's here, if that only adds to the remote. The commit here is looked up once, so
+    one the user makes meanwhile is left for the next sync."""
     head = git(root, "symbolic-ref", "HEAD")
     branch = head.removeprefix("refs/heads/")
     remote = remote_for(root, branch)
@@ -182,7 +178,6 @@ def send(root: Path, lock: int) -> str:
         return "no remote to push to"
     merge = ask(root, "config", f"branch.{branch}.merge") or head
     usual = f"refs/remotes/{remote}/{merge.removeprefix('refs/heads/')}"  # git's name for it
-    record = f"refs/worklog/last/{quote(branch, safe='')}"  # what both had after a sync
     ours = git(root, "rev-parse", "--verify", "HEAD")
     try:
         theirs = git(root, "ls-remote", remote, merge, wait=NETWORK_WAIT).partition("\t")[0]
@@ -190,23 +185,38 @@ def send(root: Path, lock: int) -> str:
         if ours != ask(root, "rev-parse", "--verify", usual):
             raise
         return f"nothing to push, and couldn't reach {remote}"
-    done = []
-    if theirs and ours != theirs:
-        if ask(root, "cat-file", "-e", theirs) is None:  # it isn't here yet
-            fetch = ("fetch", "--quiet", "--no-tags", remote, f"+{merge}:{usual}")
-            git(root, *fetch, wait=NETWORK_WAIT)
-            theirs = git(root, "rev-parse", "--verify", usual)
-        check_history(root, ours, theirs, shared(root, ours, head, usual, record), remote)
-        if not is_ancestor(root, theirs, ours):
-            ours = bring_in(root, ours, theirs, remote, lock)
-            done.append(f"brought in changes from {remote}")
-    if ours != theirs:
-        # Only if the remote is still as it was. It's never forced: ours has all of theirs.
-        lease = f"--force-with-lease={merge}:{theirs}"
-        git(root, "push", "--quiet", lease, remote, f"{ours}:{merge}", wait=NETWORK_WAIT)
-        done.append("pushed")
-    git(root, "update-ref", record, ours)
-    return " and ".join(done) or "nothing to push"
+    if ours == theirs:
+        return "nothing to push"
+    if theirs:
+        check_remote(root, ours, theirs, usual, f"{remote} {head}:{merge}")
+    # Only if the remote is still as it was. It's never forced: ours has all of theirs.
+    lease = f"--force-with-lease={merge}:{theirs}"
+    git(root, "push", "--quiet", lease, remote, f"{ours}:{merge}", wait=NETWORK_WAIT)
+    return "pushed"
+
+
+def check_remote(root: Path, ours: str, theirs: str, usual: str, where: str) -> None:
+    """Raise unless pushing would only add to the remote."""
+    remote = where.partition(" ")[0]
+    if ask(root, "merge-base", "--is-ancestor", theirs, ours) is None:
+        raise SyncError(
+            f"{remote} has commits that aren't here; unless they were taken out on purpose, bring"
+            f" them in by hand in {root}, with `git pull`"
+        )
+    if had(root, usual) & set(git(root, "rev-list", f"{theirs}..{ours}").split()):
+        raise SyncError(
+            f"{remote} no longer has commits it had, and pushing would bring them back. If they"
+            f" were taken out on purpose, take them out in {root} too. If not, run"
+            f" `git push {where}` there"
+        )
+
+
+def had(root: Path, usual: str) -> set[str]:
+    """Commits the remote's branch has been at, by git's own log of it. The log starts with the
+    first change, so what a clone came with is only in the entry's old value."""
+    log = (ask(root, "log", "--walk-reflogs", "--format=%H", usual, "--") or "").split()
+    names = (usual, f"{usual}@{{{len(log)}}}")
+    return {*log, *filter(None, (ask(root, "rev-parse", "--verify", name) for name in names))}
 
 
 def remote_for(root: Path, branch: str) -> str | None:
@@ -218,72 +228,6 @@ def remote_for(root: Path, branch: str) -> str | None:
     if len(remotes) > 1:
         raise SyncError(f"{branch} has no remote set, and there's a choice: {', '.join(remotes)}")
     return remotes[0] if remotes else None
-
-
-def shared(root: Path, ours: str, head: str, usual: str, record: str) -> list[str]:
-    """Commits that this branch and the remote's have both had: where the remote's has been, by
-    git's own log, if this one has been there too, since the user may have pushed by hand; and
-    after the last sync, since the log is wiped when a password is taken out thoroughly."""
-    past = ("log", "--walk-reflogs", "--format=%H")
-    here = set((ask(root, *past, head, "--") or "").split())
-    there = (ask(root, *past, "--max-count=20", usual, "--") or "").split()
-    both = [commit for commit in there if commit in here or is_ancestor(root, commit, ours)]
-    return list(dict.fromkeys(filter(None, [ask(root, "rev-parse", "--verify", record), *both])))
-
-
-def check_history(root: Path, ours: str, theirs: str, shared: list[str], remote: str) -> None:
-    """Raise if the two can't be brought together: they never were one, or a commit both had
-    was taken out of one, to remove a password, say. The other side would bring it back."""
-    if ask(root, "merge-base", ours, theirs) is None:
-        raise SyncError(
-            f"{remote} has commits with no history in common with this folder; to keep both, run"
-            f" `git pull --no-rebase --allow-unrelated-histories {remote} <branch>` in {root}"
-        )
-    for commit in shared:
-        if is_ancestor(root, commit, ours) != is_ancestor(root, commit, theirs):
-            raise SyncError(
-                f"commits that both {root} and {remote} had were taken out of one of them, and"
-                " syncing would bring them back; take them out of the other too, by hand"
-            )
-
-
-def is_ancestor(root: Path, old: str, new: str) -> bool:
-    return ask(root, "merge-base", "--is-ancestor", old, new) is not None
-
-
-def bring_in(root: Path, ours: str, theirs: str, remote: str, lock: int) -> str:
-    """Combine the remote's commits with the ones here and give the new commit, or raise with
-    nothing changed."""
-    stop = f"{remote} has commits that aren't here, and "
-    base = git(root, "merge-base", ours, theirs)
-    changed = ("diff", "--name-only", base)
-    if any(git(root, *changed, side, "--", paths.FORMAT) for side in (ours, theirs)):
-        # One side was migrated, so the other's files are in an older format.
-        raise SyncError(f"{stop}{paths.FORMAT} has changed, so they can't be combined safely")
-    merged = theirs if base == ours else combine(root, base, ours, theirs, remote, stop)
-    # The short lock, so no session is writing to a file as it's replaced. Git has both locks
-    # too, and goes on to the end if this process is stopped. A cleanup it started would keep
-    # them, so none is.
-    with data.locked(root) as short:
-        merge = ("merge", "--quiet", "--ff-only", "--no-overwrite-ignore", merged)
-        no_cleanup = {"gc.auto": "0", "maintenance.auto": "false"}
-        git(root, *merge, settings=no_cleanup, keep=(lock, short))
-    return merged
-
-
-def combine(root: Path, base: str, ours: str, theirs: str, remote: str, stop: str) -> str:
-    """A commit with the files each side changed, or raise if one was changed on both."""
-    with tempfile.TemporaryDirectory() as folder:  # an index of its own; no file is touched
-        index = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
-        git(root, "read-tree", "-i", "-m", "--aggressive", base, ours, theirs, env=index)
-        both = git(root, "diff", "--name-only", "--diff-filter=U", "--cached", "-z", env=index)
-        if both:
-            names = ", ".join(sorted(set(both.split("\0")[:-1])))
-            names = names.encode("utf-8", "backslashreplace").decode()  # so it can be shown
-            raise SyncError(f"{stop}both sides changed {names}; combine them by hand in {root}")
-        tree = git(root, "write-tree", env=index)
-    said = ("-p", ours, "-p", theirs, "-m", f"Bring in changes from {remote}")
-    return git(root, "commit-tree", tree, *said, settings=identity(root))
 
 
 def ask(root: Path, *args: str) -> str | None:
@@ -298,14 +242,11 @@ def git(
     root: Path,
     *args: str,
     wait: float = LOCAL_WAIT,
-    env: dict[str, str] | None = None,
     settings: dict[str, str] | None = None,
-    keep: tuple[int, ...] = (),
 ) -> str:
     """Run git in the folder and give what it printed. It gets no terminal, so ssh can't ask
     for anything either, and a process group of its own, so nothing it started is left when
-    it's stopped. With `keep`, the handles of locks it's to hold as well, it isn't stopped but
-    left to finish."""
+    it's stopped."""
     kept = {
         name: value
         for name, value in os.environ.items()
@@ -321,12 +262,11 @@ def git(
                 process = subprocess.Popen(
                     ["git", *options, *args],
                     cwd=root,
-                    env={**kept, **QUIET, **(env or {})},
+                    env={**kept, **QUIET},
                     stdin=subprocess.DEVNULL,
                     stdout=out,
                     stderr=problem,
                     start_new_session=True,
-                    pass_fds=keep,
                 )
             process.wait(wait)
         except OSError as error:
@@ -334,7 +274,7 @@ def git(
         except subprocess.TimeoutExpired:
             raise SyncError(f"git {args[0]} took over {wait:g} seconds") from None
         finally:
-            if process and process.returncode is None and not keep:
+            if process and process.returncode is None:
                 stop(process)
         out.seek(0)
         problem.seek(0)
