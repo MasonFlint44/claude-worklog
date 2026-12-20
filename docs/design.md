@@ -80,7 +80,8 @@ Principles:
 - Otherwise nothing changes and the user is told; nothing is ever forced. The same goes when
   - either side changed `format.json`, since old and new formats would mix;
   - commits both sides had were taken out of one, to remove a password, say, since the other
-    would bring them back. Worklog keeps its own note of the last commit both had.
+    would bring them back. What both had comes from git's own log of where each branch has
+    been, so what the user pushed by hand counts, and from a note worklog keeps.
 - Stopping a sync stops git too, before the locks are let go. Only while git replaces files
   is it left to finish, holding the locks itself.
 - It commits only when the data folder is a repository of its own. Inside another, such as
