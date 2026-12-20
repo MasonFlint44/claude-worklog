@@ -73,17 +73,15 @@ Principles:
   while it runs. After a crash one may commit a folder that's half migrated; nothing is
   missing from it, and the migration goes on from there.
 - Offline, commits wait for the next sync that gets through.
-- Every sync looks at the remote first. What it has that isn't here is brought in if no file
-  was changed on both sides. Files are taken whole: git merging two versions of a log, or
-  taking one session's for another's that was renamed, could put an entry where it doesn't
-  belong.
-- Otherwise nothing changes and the user is told; nothing is ever forced. The same goes when
-  - either side changed `format.json`, since old and new formats would mix;
-  - commits both sides had were taken out of one, to remove a password, say, since the other
-    would bring them back. What both had comes from git's own log of where each branch has
-    been, so what the user pushed by hand counts, and from a note worklog keeps.
-- Stopping a sync stops git too, before the locks are let go. Only while git replaces files
-  is it left to finish, holding the locks itself.
+- A push only ever adds to the remote. Nothing is pushed, and the user is told, when the
+  remote
+  - has commits that aren't here. The user brings them in: git merging two versions of a log,
+    or taking one session's for another's that was renamed, could put an entry where it
+    doesn't belong, so worklog doesn't do it unasked. One machine writes, so it's rare.
+  - no longer has commits it had, such as when a password was taken out, since pushing would
+    bring them back. Git's own log of the remote's branch says what it had. Before git 2.31
+    that log can miss what a clone started with, so 2.31 is the oldest supported.
+- Stopping a sync stops git too, before the lock is let go.
 - It commits only when the data folder is a repository of its own. Inside another, such as
   the user's dotfiles, the log would end up there.
 - It never waits for an answer, such as a password, and ignores the user's hooks, commit

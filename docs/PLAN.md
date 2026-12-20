@@ -78,9 +78,10 @@ happens outside this repository, and none of its data comes here.
    data-folder generator. Each later store sets its own columns or fields, with the code
    that uses them. Migrations wait for PR 21: there's nothing to migrate before the release.
 6. **Git sync.** `worklog sync`, as in `design.md`, Keeping it in git: one at a time behind a
-   lock migrations share; commits made offline pushed later; what the remote has brought in
-   when no file was changed on both sides; a failure that lasts a day said at session start. Pushing is
-   only on request (`--push`) until PR 17's check is there. One machine writes.
+   lock migrations share; commits made offline pushed later; a push only adds to the
+   remote; a failure that lasts a day said at session start. Pushing is only on request
+   (`--push`) until PR 17's check is there. One machine writes; bringing in what another
+   pushed can come later, as a PR of its own.
 7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
    caution periods, and key dates, as one table; day types (the day's end, opening and
    closing routines, an early finish; hack, deploy and partial-absence days);
@@ -154,7 +155,7 @@ happens outside this repository, and none of its data comes here.
     defaults that have since changed, a custom logging text whose default changed,
     add-ons listed but missing, `other` growing, syncs that fail and the age of the oldest
     unpushed commit, a linked folder or a repository in the data folder, which git wouldn't
-    keep, the calendar due for an update, and the plugin update check.
+    keep, git older than 2.31, the calendar due for an update, and the plugin update check.
 21. **`settings`, `migrate`.** Migrations, as in `design.md`, Changing the format, tested by
     stopping one at every step and running it again;
     `migrate` retries one that failed, or answers one that needs a decision.
