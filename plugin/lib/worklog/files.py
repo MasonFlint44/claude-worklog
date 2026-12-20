@@ -46,7 +46,9 @@ def broken_link(path: Path, problems: list[str]) -> None:
 
 
 def write(path: Path, text: str) -> None:
-    """Write the whole file or, if that fails, leave what was there."""
+    """Write the whole file or, if that fails, leave what was there. A link stays a link, and
+    the file it leads to changes: settings may be kept with the user's dotfiles."""
+    path = path.resolve()
     new = path.with_name(f".{path.name}.new")
     try:
         new.write_text(text, encoding="utf-8")

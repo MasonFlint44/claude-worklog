@@ -47,6 +47,17 @@ def test_a_new_folder_is_private_and_at_the_current_versions(root):
     assert (root / ".gitignore").read_text() == ".lock\n"
 
 
+def test_writing_through_a_link_changes_the_file_it_leads_to(tmp_path):
+    (tmp_path / "dotfiles").mkdir()
+    (tmp_path / "log").mkdir()
+    real, link = tmp_path / "dotfiles" / "worklog.toml", tmp_path / "log" / "settings.toml"
+    real.write_text("before")
+    link.symlink_to("../dotfiles/worklog.toml")
+    files.write(link, "after")
+    assert link.is_symlink()
+    assert real.read_text() == "after"
+
+
 def test_a_write_that_fails_leaves_what_was_there(tmp_path, monkeypatch):
     path = tmp_path / "recording.toml"
     files.write(path, "before")
