@@ -44,7 +44,7 @@ def test_a_new_folder_is_private_and_at_the_current_versions(root):
     assert root.stat().st_mode & 0o077 == 0
     with data.locked(root):
         assert (root / ".lock").stat().st_mode & 0o077 == 0
-    assert (root / ".gitignore").read_text() == data.GITIGNORE
+    assert (root / ".gitignore").read_text() == data.GITIGNORE.read_text()
 
 
 def test_writing_through_a_link_changes_the_file_it_leads_to(tmp_path):

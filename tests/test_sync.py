@@ -4,6 +4,8 @@ All with real git repositories."""
 import http.server
 import json
 import os
+import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -12,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from worklog import cli, clock, data, entries, sync
+from worklog import cli, clock, data, entries, paths, sync
 
 
 @pytest.fixture
@@ -21,6 +23,7 @@ def home(tmp_path, monkeypatch):
     for name in [name for name in os.environ if name.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     return tmp_path
@@ -140,6 +143,7 @@ def awkward(home):
     askPass = {script}
 [merge]
     autoStash = true
+    verifySignatures = true
     ff = false
 [filter "broken"]
     clean = false
@@ -148,18 +152,26 @@ def awkward(home):
 
 
 def test_the_users_settings_for_other_repositories_do_not_get_in_the_way(
-    root, remote, home, awkward, monkeypatch
+    root, remote, home, awkward
 ):
     elsewhere(remote, write("notes.md", "one\ntwo\n"))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "settings"))
+    (home / "settings").rename(home / ".gitconfig")
     add(root)
     said = sync.run(root, push=True)
     assert said == "Committed 1 file; brought in changes from origin, and pushed"
     assert (root / "notes.md").read_bytes() == b"one\ntwo\n"
     assert not (home / "ran").exists()
-    monkeypatch.delenv("GIT_CONFIG_GLOBAL")
+    (home / ".gitconfig").unlink()
     assert git(root, "log", "-1", "--format=%an %ae") == "Sam sam@example.com"
     assert git(root, "rev-list", "--count", "--merges", "HEAD") == "1"
+
+
+def test_how_the_user_connects_is_kept(root, home, awkward, monkeypatch):
+    git(root, "remote", "add", "origin", "ssh://example.invalid/log.git")
+    monkeypatch.setenv("GIT_SSH_COMMAND", str(home / "script"))
+    with pytest.raises(sync.SyncError):
+        sync.run(root, push=True)
+    assert (home / "ran").exists()
 
 
 def test_a_password_is_never_asked_for(root, home, awkward, monkeypatch):
@@ -321,8 +333,27 @@ def test_a_password_in_the_address_is_never_shown(root):
         sync.run(root, push=True)
     assert "127.0.0.1" in str(raised.value)
     assert "secret" not in str(raised.value) + (root / ".sync.json").read_text()
-    said = sync.reason(b"fatal: unable to access 'https://sam:secret@example.com/x'")
-    assert said == "fatal: unable to access 'https://example.com/x'"
+    for password in ("secret", "se/cr@et"):
+        said = sync.reason(f"fatal: can't read 'https://sam:{password}@example.com/x'".encode())
+        assert said == "fatal: can't read 'https://example.com/x'"
+
+
+def test_the_reason_keeps_what_matters(root):
+    said = sync.reason(
+        b"Host key verification failed.\nfatal: Could not read from remote repository.\n\n"
+        b"Please make sure you have the correct access rights\nand the repository exists.\n"
+        b"hint: something\n"
+    )
+    assert said == "Host key verification failed.; fatal: Could not read from remote repository."
+    assert sync.reason(b"\n") == "it gave no reason"
+
+
+def test_names_worklog_leaves_out_do_not_depend_on_the_folders_list(root):
+    """It may have been there before worklog."""
+    (root / ".gitignore").write_text("*.pyc\n")
+    sync.run(root)
+    assert sync.run(root) == "Nothing to commit"
+    assert not [name for name in git(root, "ls-files").splitlines() if name.startswith(".sync")]
 
 
 # ---- when the remote has more ----
@@ -354,15 +385,22 @@ def untouched(root, remote, match):
 def test_a_conflict_changes_nothing(root, remote):
     elsewhere(remote, write("settings.toml", 'day_starts = "04:00"\n'))
     write("settings.toml", 'day_starts = "05:00"\n')(root)
-    untouched(root, remote, "they conflict; combine them by hand")
+    untouched(root, remote, r"both sides changed settings\.toml; combine them by hand")
     assert "05:00" in (root / "settings.toml").read_text()
 
 
 def test_a_folder_migrated_elsewhere_is_not_combined(root, remote):
     """Git could do it cleanly, and leave old and new formats in one folder."""
     elsewhere(remote, write("format.json", json.dumps({**data.KINDS, "entries": 2})))
-    untouched(root, remote, r"they change format\.json")
+    untouched(root, remote, r"format\.json has changed")
     assert data.version(root, "entries") == 1
+
+
+def test_a_folder_migrated_here_does_not_take_in_the_old_format(root, remote):
+    elsewhere(remote, write("entries/2026-03-09/old.jsonl", "{}\n"))
+    write("format.json", json.dumps({**data.KINDS, "plans": 2}))(root)
+    untouched(root, remote, r"format\.json has changed")
+    assert not (root / "entries" / "2026-03-09").exists()
 
 
 def test_logs_that_look_alike_are_not_taken_for_a_rename(root, remote):
@@ -376,18 +414,97 @@ def test_logs_that_look_alike_are_not_taken_for_a_rename(root, remote):
         (day / "s1.jsonl").rename(day / "s2.jsonl")
 
     elsewhere(remote, swap)
-    untouched(root, remote, "they conflict")
+    untouched(root, remote, r"both sides changed entries/2026-03-10/s1\.jsonl")
 
 
-def test_a_history_that_is_not_this_ones_is_said(root, remote):
-    git(remote, "update-ref", "-d", "refs/heads/main")
-    (root.parent / "new").mkdir()
-    git(root.parent / "new", "init", "-q", "-b", "main")
-    git(root.parent / "new", "remote", "add", "origin", str(remote))
+def test_files_are_taken_whole_and_never_merged_line_by_line(root, remote):
+    """Git would merge these two without a conflict."""
+    lines = "".join(f"line {n}\n" for n in range(30))
+    write("notes.md", lines)(root)
+    sync.run(root, push=True)
+    elsewhere(remote, write("notes.md", "First\n" + lines))
+    write("notes.md", lines + "Last\n")(root)
+    untouched(root, remote, r"both sides changed notes\.md")
+
+
+def test_a_file_there_and_a_folder_here_of_the_same_name(root, remote):
+    elsewhere(remote, write("notes", "x"))
+    write("notes/one.md", "x")(root)
+    untouched(root, remote, "git|both sides")
+    assert (root / "notes" / "one.md").exists()
+
+
+def test_files_deleted_on_either_side_are_deleted(root, remote):
+    for name in ("a.md", "b.md", "c.md"):
+        write(name, name)(root)
+    sync.run(root, push=True)
+    elsewhere(remote, lambda folder: [(folder / name).unlink() for name in ("a.md", "c.md")])
+    (root / "b.md").unlink()
+    (root / "c.md").unlink()
+    sync.run(root, push=True)
+    assert sorted(path.name for path in root.glob("*.md")) == []
+    assert git(root, "status", "--porcelain") == ""
+
+
+def test_a_remote_that_never_had_this_history_is_said(root, home):
+    """One made on GitHub with a README, say."""
+    git(home, "init", "-q", "--bare", "-b", "main", "remote.git")
+    git(home, "init", "-q", "-b", "main", "readme")
     commit = ("-c", "user.name=R", "-c", "user.email=r@example.com", "commit", "-q")
-    git(root.parent / "new", *commit, "--allow-empty", "-m", "New")
-    git(root.parent / "new", "push", "-q", "origin", "main")
-    untouched(root, remote, "no history in common")
+    git(home / "readme", *commit, "--allow-empty", "-m", "New")
+    git(home / "readme", "push", "-q", str(home / "remote.git"), "main")
+    git(root, "remote", "add", "origin", str(home / "remote.git"))
+    untouched(root, home / "remote.git", "no history in common")
+
+
+def test_a_history_rewritten_elsewhere_does_not_come_back(root, remote):
+    """To take a secret out, say. Asking again changes nothing."""
+    write("secret.md", "x")(root)
+    sync.run(root, push=True)
+    other = remote.parent / "other"
+    elsewhere(remote, write("y.md", "y"))
+    git(other, "reset", "-q", "--hard", "HEAD~2")
+    git(other, "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "Clean")
+    git(other, "push", "-q", "--force")
+    untouched(root, remote, "was rewritten")
+    untouched(root, remote, "was rewritten")
+
+
+def test_an_ignored_file_is_not_replaced(root, remote):
+    """It was never committed, so it would be gone."""
+    with (root / ".gitignore").open("a") as out:
+        out.write("private.md\n")
+    sync.run(root, push=True)
+    write("private.md", "mine")(root)
+
+    def forced(folder):
+        write("private.md", "theirs")(folder)
+        git(folder, "add", "-f", "private.md")
+
+    elsewhere(remote, forced)
+    untouched(root, remote, "git merge failed")
+    assert (root / "private.md").read_text() == "mine"
+
+
+def test_a_commit_made_meanwhile_is_kept(root, remote, monkeypatch):
+    elsewhere(remote, write("x.md", "x"))
+    write("notes.md", "old")(root)
+    real = sync.git
+
+    def meanwhile(folder, *args, **more):
+        if args[0] == "commit-tree":
+            write("notes.md", "new")(root)
+            git(root, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qam", "S")
+        return real(folder, *args, **more)
+
+    monkeypatch.setattr(sync, "git", meanwhile)
+    with pytest.raises(sync.SyncError, match="git merge failed"):
+        sync.run(root, push=True)
+    monkeypatch.undo()
+    monkeypatch.setenv("HOME", str(root.parent))
+    assert (root / "notes.md").read_text() == "new"
+    assert "brought in" in sync.run(root, push=True)
+    assert (root / "notes.md").read_text() == "new"
 
 
 def test_a_file_changed_here_since_the_commit_is_not_replaced(
@@ -399,7 +516,7 @@ def test_a_file_changed_here_since_the_commit_is_not_replaced(
     real = sync.ask
 
     def edited(folder, *args):
-        if args[0] == "merge-tree":
+        if args[0] == "config":  # for the name, just before the new commit
             (root / "recording.toml").write_text("on = false\nignored = []\n")
         return real(folder, *args)
 
@@ -426,15 +543,6 @@ def test_files_are_only_replaced_under_the_short_lock(root, remote, monkeypatch)
     monkeypatch.setattr(sync, "git", watched)
     sync.run(root, push=True)
     assert {name for name, locked in held if locked} == {"merge"}
-
-
-def test_an_old_git_is_said(root, remote, monkeypatch):
-    elsewhere(remote, write("x.md", "x"))
-    real = sync.ask
-    monkeypatch.setattr(
-        sync, "ask", lambda folder, *args: None if args[0] == "merge-tree" else real(folder, *args)
-    )
-    untouched(root, remote, r"needs git 2\.38")
 
 
 # ---- one at a time, and recording meanwhile ----
@@ -479,6 +587,75 @@ def test_syncs_and_entries_at_once(root):
     git(root, "fsck")
 
 
+@pytest.fixture
+def slow(home, monkeypatch):
+    """Git, but slow at one command, saying when it gets there."""
+    real = shutil.which("git")
+
+    def make(command, seconds):
+        (home / "bin").mkdir()
+        (home / "bin" / "git").write_text(
+            f'#!/bin/sh\ncase " $* " in *" {command} "*)\n'
+            f'echo $$ > "{home}/child.new"; mv "{home}/child.new" "{home}/child"\n'
+            f'sleep {seconds};; esac\nexec "{real}" "$@"\n'
+        )
+        (home / "bin" / "git").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{home}/bin:{os.environ['PATH']}")
+
+    return make
+
+
+def started(home):
+    command = [str(paths.PLUGIN_ROOT / "bin" / "worklog"), "sync", "--push"]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    until((home / "child").exists)
+    return process
+
+
+def until(ready):
+    for _ in range(500):
+        if ready():
+            return
+        time.sleep(0.02)
+    raise AssertionError("it never was")
+
+
+def running(process_id):
+    try:
+        os.kill(process_id, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+def test_git_is_stopped_with_a_sync_that_is_stopped(root, remote, home, slow, stop):
+    add(root)
+    slow("push", 30)
+    process = started(home)
+    process.send_signal(stop)
+    process.communicate(timeout=10)
+    until(lambda: not running(int((home / "child").read_text())))
+    with data.locked(root, wait=1, lock=data.SYNC_LOCK):
+        pass
+    assert sync.state(root).problem == ""
+
+
+def test_the_locks_are_held_until_git_is_done_replacing_files(root, remote, home, slow):
+    """Even when the sync is killed outright, so no entry is written to a file that goes."""
+    elsewhere(remote, write("x.md", "x"))
+    add(root)
+    slow("merge", 1)
+    process = started(home)
+    process.kill()
+    process.communicate()
+    for lock in (data.LOCK, data.SYNC_LOCK):
+        with pytest.raises(data.LockedError), data.locked(root, wait=0, lock=lock):
+            pass
+    with data.locked(root, wait=10):
+        assert (root / "x.md").exists()
+
+
 # ---- how it went ----
 
 
@@ -499,11 +676,30 @@ def test_trouble_is_said_once_it_has_lasted_a_day(root, monkeypatch):
     assert "Tell the user" not in cli.session_text()
 
 
+def test_a_push_that_fails_is_not_forgotten_by_a_commit_that_works(root, remote, monkeypatch):
+    """Until pushing is on by itself, most syncs only commit."""
+    now = clock.now()
+    remote.rename(remote.with_name("away"))
+    for hours in range(0, 30, 6):
+        monkeypatch.setattr(clock, "now", lambda hours=hours: now + timedelta(hours=hours))
+        add(root)
+        with pytest.raises(sync.SyncError):
+            sync.run(root, push=True)
+        sync.run(root)
+        assert not sync.due(root, 10)
+    assert f"hasn't synced since {now:%Y-%m-%d}: git push failed" in sync.trouble(root)
+    remote.with_name("away").rename(remote)
+    sync.run(root, push=True)
+    assert sync.trouble(root) == ""
+
+
 @pytest.mark.parametrize(
-    "text", ["", "[]", "{}", '{"tried": 5, "failing_since": null, "problem": ""}',
-             '{"tried": "2026-03-10T10:00:00", "failing_since": null, "problem": ""}'],
-)  # fmt: skip
+    "text", ["", "[]", "{}", '{"tried": 5}', '{"tried": "2026-03-10T10:00:00"}']
+)
 def test_a_damaged_state_is_no_state(root, text):
+    if text.startswith('{"'):  # all there, but for a wrong time
+        rest = {"failing_since": None, "problem": "", "pushing": False}
+        text = json.dumps({**json.loads(text), **rest})
     (root / ".sync.json").write_text(text)
     assert sync.state(root) == sync.State()
     assert sync.due(root, 10)
@@ -518,6 +714,8 @@ def test_a_background_sync_runs_only_when_it_is_due(root, monkeypatch, capsys):
         capsys.readouterr()
         cli.main(["sync", "--if-due"])
         assert bool(capsys.readouterr().out) is runs
+    (root / "settings.toml").write_text(f"sync_minutes = {10**18}\n")
+    assert cli.main(["sync", "--if-due"]) == 0
     (root / "settings.toml").write_text("sync_minutes = 3\n")
     monkeypatch.setattr(clock, "now", lambda: now + timedelta(minutes=9))
     cli.main(["sync", "--if-due"])

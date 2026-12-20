@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 import time
 import traceback
@@ -212,6 +213,9 @@ def run_sync(args: list[str]) -> int:
     if message.startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
+    # Python's own way with these would leave git running, with the locks let go.
+    stops = (signal.SIGTERM, signal.SIGHUP)
+    before = {stop: signal.signal(stop, lambda number, _: sys.exit(128 + number)) for stop in stops}
     try:
         if not if_due:
             print(sync.run(root, message, push=push))
@@ -222,6 +226,9 @@ def run_sync(args: list[str]) -> int:
             return 0  # another sync or a migration is at it
         print(f"worklog: couldn't sync: {error}", file=sys.stderr)
         return 1
+    finally:
+        for stop, handler in before.items():
+            signal.signal(stop, handler)
     return 0
 
 
