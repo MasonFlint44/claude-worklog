@@ -31,6 +31,8 @@ KINDS = {"settings": 1, "entries": 1, "plans": 1}
 LOCK = ".lock"
 LOCK_WAIT = 2.0  # seconds; a hook gets 10. Nothing may hold the lock for longer than this
 
+ABOUT = "Written by worklog. Don't edit: it says which format each kind of file is in."
+
 RECORDING = """# Whether worklog records, and the folders it never records.
 # A change reaches every open session right away.
 
@@ -52,7 +54,7 @@ def create(root: Path) -> None:
     for name, text in {".gitignore": f"{LOCK}\n", "recording.toml": RECORDING}.items():
         if not (root / name).exists():
             files.write(root / name, text)
-    files.write(root / paths.FORMAT, json.dumps(KINDS, indent=2) + "\n")
+    files.write(root / paths.FORMAT, json.dumps({"about": ABOUT, **KINDS}, indent=2) + "\n")
 
 
 def version(root: Path, kind: str) -> int:

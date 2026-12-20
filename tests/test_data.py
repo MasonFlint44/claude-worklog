@@ -39,7 +39,7 @@ def add(root, clock="10:00", session="s1"):
 
 
 def test_a_new_folder_is_private_and_at_the_current_versions(root):
-    assert json.loads((root / "format.json").read_text()) == data.KINDS
+    assert json.loads((root / "format.json").read_text()) == {"about": data.ABOUT, **data.KINDS}
     assert data.problems(root) == []
     assert root.stat().st_mode & 0o077 == 0
     assert (root / ".gitignore").read_text() == ".lock\n"
