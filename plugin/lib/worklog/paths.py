@@ -1,6 +1,6 @@
 """Where things are: the plugin and the data folder."""
 
-# ruff: noqa: PTH111, PTH112, PTH117, PTH118 (see data_folder_problem)
+# ruff: noqa: PTH110, PTH111, PTH112, PTH117, PTH118 (see data_folder_problem)
 
 from __future__ import annotations
 
@@ -47,6 +47,8 @@ def data_folder_problem() -> str:
 
 def format_problem(path: str) -> str:
     """Without format.json it may be any folder, and worklog writes nothing in it."""
-    if os.path.lexists(os.path.join(path, FORMAT)):
+    if os.path.exists(os.path.join(path, FORMAT)):
         return ""
+    if not os.access(path, os.R_OK | os.X_OK):
+        return f"worklog isn't allowed to open {path}"
     return f"{path} isn't set up as a worklog folder: it has no {FORMAT}"

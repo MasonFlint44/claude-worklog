@@ -4,8 +4,8 @@
 
 - The data folder's format. `format.json` makes a folder a data folder, with a version for
   each kind of file; any other folder is left alone, and worklog says it isn't set up.
-- A session still open from before an update can keep recording: what it adds goes in
-  `migrate/`, apart from files in a format it doesn't know.
+- An update never stops recording. While a session's version and the folder's differ, what
+  it adds goes in `migrate/`, apart from files in another format, to be put back later.
 - `recording.toml`: whether to record, and the folders never recorded. If it's missing or
   damaged, nothing is recorded, and worklog says so.
 - Entries, one file per session per day, and day plans, which keep what they said at any

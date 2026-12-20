@@ -2,11 +2,12 @@
 
 import json
 import os
+import time
 from datetime import date, datetime
 
 import pytest
 
-from worklog import config, data, entries, files, recording
+from worklog import clock, config, data, entries, files, recording
 
 DAY = date(2026, 3, 10)
 
@@ -61,12 +62,30 @@ def test_no_entries_is_an_empty_day(root):
 )
 def test_a_late_night_belongs_to_the_day_before(root, day_starts, mine):
     """Worked out on reading, so changing the setting sorts past nights too."""
-    for time in ("00:10", "05:00", "06:00", "23:59"):
-        add(root, now=at(time))
-    for time in ("00:30", "05:59", "07:00"):
-        add(root, now=at(time, "2026-03-11"))
+    for early in ("00:10", "05:00", "06:00", "23:59"):
+        add(root, now=at(early))
+    for late in ("00:30", "05:59", "07:00"):
+        add(root, now=at(late, "2026-03-11"))
     found = entries.read(root, DAY, day_starts, [])
     assert [f"{entry['time']:%H:%M}" for entry in found] == mine
+
+
+def test_an_entry_goes_by_the_clock_where_it_was_made(root):
+    """After midnight in Tokyo is still the morning before in Chicago."""
+    add(root, now=at("14:00", offset="+09:00"))
+    add(root, now=at("23:30", offset="+09:00"))
+    add(root, now=at("07:00", "2026-03-11", offset="+09:00"))
+    assert len(entries.read(root, DAY, "06:00", [])) == 2
+
+
+def test_the_time_now_is_local(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        assert f"{clock.now():%z}" == "+0900"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def test_recording_needs_no_settings(root):
@@ -188,6 +207,19 @@ def test_a_line_cut_off_by_a_crash_is_skipped_then_cleared(root):
     assert len(entries.read(root, DAY, "06:00", problems)) == 2
     assert problems == []
     assert path.read_text().startswith(whole + '{"time": "2026-03-10T10:05:00')
+
+
+def test_a_typo_in_the_last_line_is_said_and_never_removed(root):
+    add(root)
+    path = root / "entries" / "2026-03-10" / "s1.jsonl"
+    typo = '{"time": "2026-03-10T10:01:00-05:00",}'
+    path.write_text(path.read_text() + typo)
+    problems = []
+    assert len(entries.read(root, DAY, "06:00", problems)) == 1
+    assert problems == [f"couldn't read line 2 of {path}"]
+    add(root, now=at("10:05"))
+    assert path.read_text().splitlines()[1] == typo
+    assert len(entries.read(root, DAY, "06:00", [])) == 2
 
 
 def test_a_last_line_with_no_line_end_is_kept(root):

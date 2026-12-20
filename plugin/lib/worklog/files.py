@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 from collections.abc import Iterable
 from datetime import datetime
@@ -41,21 +42,43 @@ def broken_link(path: Path, problems: list[str]) -> None:
             problems.append(f"couldn't read {link} (it links to something that isn't there)")
 
 
+def write(path: Path, text: str) -> None:
+    """Write the whole file or, if that fails, leave what was there."""
+    new = path.with_name(f".{path.name}.new")
+    try:
+        new.write_text(text, encoding="utf-8")
+        new.replace(path)
+    except OSError:
+        new.unlink(missing_ok=True)
+        raise
+
+
 def append_lines(path: Path, rows: Iterable[dict[str, Any]]) -> None:
-    """Add rows to a JSONL file, in one write. A crash can cut off the last line, so what's
+    """Add rows to a JSONL file, all or none. A crash can cut off the last line, so what's
     left of one is removed first. The caller holds the data folder's lock."""
     text = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as out:
+    with path.open("a+b", buffering=0) as out:
         out.seek(0)
         before = out.read()
         last = before.rpartition(b"\n")[2]
-        if last and row_in(last) is None:
-            out.truncate(len(before) - len(last))
+        size = len(before)
+        if cut_off(last):
+            size -= len(last)
+            out.truncate(size)
         elif last:  # a whole line, with no line end: an editor's doing
             text = "\n" + text
         # A folder's name can hold bytes that aren't text; this writes them as JSON escapes.
-        out.write(text.encode("utf-8", "backslashreplace"))
+        line = text.encode("utf-8", "backslashreplace")
+        if out.write(line) != len(line):
+            out.truncate(size)
+            raise OSError(errno.ENOSPC, "no room to write", str(path))
+
+
+def cut_off(line: bytes) -> bool:
+    """Whether a file's last line was left by a crash: its braces never close. A typo in a
+    whole line isn't that, and is kept for the user to fix."""
+    return row_in(line) is None and line.count(b"{") > line.count(b"}")
 
 
 def read_lines(
@@ -76,7 +99,7 @@ def read_lines(
         row = row_in(line, times)
         if row is not None:
             rows.append(row)
-        elif line.strip() and not (number == len(lines) and row_in(line) is None):
+        elif line.strip() and not (number == len(lines) and cut_off(line)):
             problems.append(f"couldn't read line {number} of {path}")
     return rows
 
@@ -89,6 +112,6 @@ def row_in(line: bytes, times: tuple[str, ...] = ()) -> dict[str, Any] | None:
                 row[name] = datetime.fromisoformat(row[name])
                 if row[name].tzinfo is None:
                     return None  # it can't be compared with the others
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return None
     return row if isinstance(row, dict) else None

@@ -17,7 +17,7 @@ import os
 import sys
 import time
 import traceback
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,13 +44,20 @@ def session_text() -> str:
         text = f"worklog {version()} isn't keeping a log: {problem}. Tell the user." * bool(problem)
         return text[:SESSION_TEXT_BUDGET]
     try:
-        data.versions(folder)
-        on = recording.load(folder).on
+        record = recording.load(folder)
     except data.DataError as error:
         return f"worklog {version()}: {error}. Tell the user."[:SESSION_TEXT_BUDGET]
     text = f"worklog {version()} is keeping a work log in {folder}."
-    if not on:
+    if not record.on:
         text = f"worklog {version()} has its log in {folder}, with recording turned off."
+    problems = data.problems(folder)
+    problems += [
+        f"the ignored folder {path} doesn't exist, so it may be misspelled"
+        for path in record.ignored
+        if not os.path.isdir(path)  # noqa: PTH112 (it never raises)
+    ]
+    if problems:
+        text += f" Tell the user: {'; '.join(problems)}."
     return text[:SESSION_TEXT_BUDGET]
 
 
@@ -62,7 +69,13 @@ def hook_session_start() -> None:
     print(text)
     # After the text, so a failed lookup doesn't cost the session its line. Skills look
     # add-ons up themselves when this leaves no answer.
-    addons.pass_to_session(config.user_settings(paths.data_folder())[1])
+    folder = paths.data_folder()
+    try:
+        if folder:
+            data.check(folder, "settings")
+    except data.DataError:
+        return  # which add-ons the user has can't be told
+    addons.pass_to_session(config.user_settings(folder)[1])
 
 
 HOOKS = {"session-start": hook_session_start}
@@ -138,7 +151,10 @@ def show_plan(day: str = "") -> int:
     except (ValueError, data.DataError) as error:
         print(f"worklog: {error}", file=sys.stderr)
         return 1
-    print("\n".join(plan_table(plan)) if plan.history else f"There's no plan for {when}.")
+    if plan.history:
+        print("\n".join(plan_table(plan)))
+    elif not problems:
+        print(f"There's no plan for {when}.")
     for problem in problems:
         print(f"worklog: {problem}", file=sys.stderr)
     return 1 if problems else 0
@@ -160,16 +176,21 @@ def plan_table(plan: plans.Plan) -> list[str]:
 
 
 def span(block: plans.Block) -> str:
-    return f"{block.start:%H:%M}–{block.end:%H:%M}"
+    return f"{here(block.start)}–{here(block.end)}"
+
+
+def here(moment: datetime) -> str:
+    """In the time zone the user is in now, so a day with travel in it reads as one."""
+    return f"{moment.astimezone():%H:%M}"
 
 
 def said(change: plans.Change) -> str:
-    at = f"{change.time:%H:%M}"
+    at = here(change.time)
     if not change.old:
         return f"added {at}"
     if not change.new:
         return f"dropped {at}"
-    moved = span(change.old) != span(change.new)
+    moved = (change.old.start, change.old.end) != (change.new.start, change.new.end)
     return f"changed {at}" + (f", was {span(change.old)}" if moved else "")
 
 

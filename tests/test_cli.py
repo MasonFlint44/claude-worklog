@@ -1,5 +1,6 @@
 """The worklog command: the data folder, the session-start text, add-ons and the launcher."""
 
+import io
 import json
 import os
 import shutil
@@ -93,18 +94,47 @@ def test_a_folder_that_is_not_set_up_is_left_alone_and_said(home):
 
 
 @pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("on = maybe", "nothing is being recorded"),
+        ("on = false\nignored = []", "with recording turned off"),
+    ],
+)
+def test_a_log_that_is_not_being_kept_is_said(home, text, said):
+    create(paths.DEFAULT)
+    (paths.DEFAULT / "recording.toml").write_text(text)
+    assert said in cli.session_text()
+    assert "is keeping a work log" not in cli.session_text()
+
+
+@pytest.mark.parametrize(
     ("file", "text", "said"),
     [
         ("format.json", "{", "couldn't read"),
-        ("recording.toml", "on = maybe", "nothing is being recorded"),
-        ("recording.toml", "on = false\nignored = []", "with recording turned off"),
+        ("format.json", '{"plans": 2}', "a newer worklog has updated the plans"),
+        (
+            "recording.toml",
+            'on = true\nignored = ["/nowhere/*"]',
+            "the ignored folder /nowhere/* doesn't exist",
+        ),
     ],
 )
-def test_a_log_that_is_not_being_kept_is_said(home, file, text, said):
+def test_a_problem_with_the_folder_is_said_while_the_log_is_kept(home, file, text, said):
     create(paths.DEFAULT)
     (paths.DEFAULT / file).write_text(text)
-    assert said in cli.session_text()
-    assert "is keeping a work log" not in cli.session_text()
+    assert "is keeping a work log" in cli.session_text()
+    assert "Tell the user: " in cli.session_text()
+    assert cli.session_text().count(said) == 1
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can open anything")
+def test_a_folder_that_cannot_be_opened_is_said(home):
+    create(paths.DEFAULT)
+    paths.DEFAULT.chmod(0)
+    try:
+        assert "isn't allowed to open" in cli.session_text()
+    finally:
+        paths.DEFAULT.chmod(0o700)
 
 
 def test_text_over_its_budget_is_cut_to_fit(home, monkeypatch):
@@ -405,6 +435,15 @@ def test_session_start_keeps_other_hooks_variables_and_asks_again(listed, monkey
     lines = env_file.read_text().splitlines()
     assert lines[0] == "export OTHER=1"
     assert "a team" in lines[1]
+
+
+def test_session_start_does_not_read_add_ons_from_newer_settings(listed, monkeypatch, home):
+    env_file = home / "env"
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env_file))
+    (paths.DEFAULT / "format.json").write_text('{"settings": 2}')
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    cli.hook_session_start()
+    assert not env_file.exists()
 
 
 def test_session_start_passes_the_add_ons_to_the_sessions_commands(listed, fake_claude, env):

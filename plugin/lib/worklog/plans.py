@@ -1,9 +1,10 @@
 """Day plans: one file per workday, only ever added to.
 
-    plans/<workday>.jsonl    {"time": saved, "block": 3, "start": …, "end": …, "what": …}
-                             {"time": saved, "block": 3, "dropped": true}
+    plans/<workday>.jsonl    {"time": …, "changes": [{"block": 3, "start": …, "end": …, "what": …},
+                                                     {"block": 2, "dropped": true}]}
 
-A block's last line is how it stands now, and the earlier ones are what it was. So the file
+Each save is one line, so it's there whole or not at all. A block's last change is how it
+stands now, and the earlier ones are what it was. So the file
 also answers what the plan said at any moment, which is what a day is compared with: time
 that has passed can't be planned again. What changed after the day got going is listed
 beside it, so a day that was blown up doesn't look like one that went to plan.
@@ -18,7 +19,9 @@ from typing import Any
 
 from worklog import clock, config, data, files
 
-TIMES = ("time", "start", "end")
+# A block's fields, as they're saved. The last three can be left out.
+FIELDS = {"start": str, "end": str, "what": str, "category": str, "card": str, "focus": bool}
+OPTIONAL = {"category", "card", "focus"}
 
 
 class PlanError(ValueError):
@@ -74,33 +77,48 @@ class Plan:
         return [block for block in self.at(moment).values() if block.start <= moment < block.end]
 
     def changes(self) -> list[Change]:
-        """What changed once the day was going: after the plan was first saved, and after
-        its first block began. Until then it's still being made."""
-        if not self.history:
-            return []
-        saved = self.history[0].time
-        going = max(saved, min((b.start for b in self.at(saved).values()), default=saved))
-        return [change for change in self.history if change.time > going]
+        """What changed once the day was going, which is when a block first began while it
+        was in the plan. Until then the plan is still being made."""
+        saves = sorted({change.time for change in self.history})
+        for saved, following in zip(saves, [*saves[1:], None], strict=True):
+            first = min((block.start for block in self.at(saved).values()), default=None)
+            if first and (following is None or first <= following):
+                going = max(saved, first)
+                return [change for change in self.history if change.time > going]
+        return []
 
 
 def read(root: Path, day: date, problems: list[str]) -> Plan:
     path = data.folder(root, "plans") / f"{day.isoformat()}.jsonl"
     history: list[Change] = []
-    blocks: dict[int, Block] = {}
-    for row in files.read_lines(path, problems, times=TIMES):
+    blocks: dict[int, Block | None] = {}
+    for row in files.read_lines(path, problems, times=("time",)):
         try:
-            time, number = row["time"], row["block"]
-            if type(number) is not int:
-                raise TypeError
-            fields = {name: row[name] for name in Block.__dataclass_fields__ if name in row}
-            new = None if row.get("dropped") else Block(**fields)
-            change = Change(time, number, blocks.get(number), new)
-            blocks[number] = new
-        except (KeyError, TypeError):
-            problems.append(f"couldn't read a block in {path}: {row}")
+            time, saved = row["time"], [block_in(change) for change in row["changes"]]
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"couldn't read the save at {row.get('time')} in {path}")
             continue
-        history.append(change)
+        for number, new in saved:
+            history.append(Change(time, number, blocks.get(number), new))
+            blocks[number] = new
     return Plan(history)
+
+
+def block_in(change: dict[str, Any]) -> tuple[int, Block | None]:
+    """A saved change's block number and the block, None when it was dropped. Raises when a
+    field is missing or isn't what it should be."""
+    if type(change["block"]) is not int:
+        raise TypeError
+    if change.get("dropped"):
+        return change["block"], None
+    fields = {name: change[name] for name in FIELDS if name in change}
+    if any(type(value) is not FIELDS[name] for name, value in fields.items()):
+        raise TypeError
+    for name in ("start", "end"):
+        fields[name] = datetime.fromisoformat(fields[name])
+        if fields[name].tzinfo is None:
+            raise ValueError
+    return change["block"], Block(**fields)
 
 
 def save(
@@ -126,8 +144,12 @@ def save(
         number = max((change.block for change in plan.history), default=0)
         rows = []
         for change in changes:
+            if not isinstance(change, dict):
+                raise PlanError(f"a change is a block's fields, not {change!r}")
             change = dict(change)
             block = change.pop("block", None)
+            if block is not None and type(block) is not int:
+                raise PlanError(f"block has to be a block's number, not {block!r}")
             old = blocks.get(block)
             if block is not None and old is None:
                 raise PlanError(f"there's no block {block} in the plan for {day}")
@@ -150,7 +172,7 @@ def save(
         time = now.isoformat(timespec="seconds")
         path = data.folder(root, "plans") / f"{day.isoformat()}.jsonl"
         if rows:
-            files.append_lines(path, [{"time": time, **row} for row in rows])
+            files.append_lines(path, [{"time": time, "changes": rows}])
         return read(root, day, problems).now()
 
 
@@ -158,12 +180,10 @@ def changed(
     old: Block | None, fields: dict[str, Any], day: date, day_starts: str, now: datetime
 ) -> Block:
     """The block with those fields, checked."""
-    kinds = {"start": str, "end": str, "what": str, "category": str, "card": str, "focus": bool}
     for name, value in fields.items():
-        if name not in kinds:
+        if name not in FIELDS:
             raise PlanError(f"a block has no field called {name}")
-        optional = name in ("category", "card", "focus")
-        if type(value) is not kinds[name] and not (optional and value is None):
+        if type(value) is not FIELDS[name] and not (name in OPTIONAL and value is None):
             raise PlanError(f"{name} can't be {value!r}")
     fields = {name: value or None for name, value in fields.items()}
     for name in ("start", "end"):
@@ -172,7 +192,8 @@ def changed(
                 raise PlanError(f'{name} has to be a time such as "13:30"')
             fields[name] = clock.at(day, fields[name], day_starts)
     if "end" in fields and fields["end"] == clock.at(day, day_starts, day_starts):
-        fields["end"] += timedelta(days=1)  # to the very end of the workday
+        # To the very end of the workday, which is 23 or 25 hours when the clocks change.
+        fields["end"] = clock.at(day + timedelta(days=1), day_starts, day_starts)
     if "focus" in fields:
         fields["focus"] = bool(fields["focus"])
     missing = [name for name in ("start", "end", "what") if not fields.get(name, old)]

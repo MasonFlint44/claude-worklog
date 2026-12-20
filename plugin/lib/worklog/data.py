@@ -2,15 +2,17 @@
 write.
 
 format.json holds a version for each kind of file. A kind that isn't there is at version 1,
-so a new kind needs no migration. Each version of worklog knows one version of each kind:
+so a new kind needs no migration. A session looks up only the kind it's using; anything else
+in the file is for other versions of worklog. Each version knows one version of each kind:
 
-    the same as the folder's     the normal folder, such as entries/
-    older than the folder's      migrate/<kind>-<version>/, such as migrate/entries-1/
+    the same as the folder's         the normal folder, such as entries/
+    another one, or it can't tell    migrate/<kind>-<its version>/, such as migrate/entries-1/
 
-The second is a session still open from before an update. Nothing it adds can land among
-files in a format it doesn't know; a migration converts it later. It can only add: to read
-or change anything, it has to be restarted. This rule and the lock are what versions already
-released rely on, so they can't change.
+The second happens in a session still open from before an update, and in an updated one until
+the folder is migrated. So nothing lands among files in a format it doesn't fit, and recording
+never waits for a migration, which puts these back later. A session can only add there: to
+read or change anything, the versions have to match. Versions already released rely on this
+rule and the lock, so they can't change.
 """
 
 from __future__ import annotations
@@ -23,11 +25,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from worklog import paths
+from worklog import files, paths
 
 KINDS = {"settings": 1, "entries": 1, "plans": 1}
 LOCK = ".lock"
-LOCK_WAIT = 2.0  # seconds; a hook gets 10, and nothing holds the lock for long
+LOCK_WAIT = 2.0  # seconds; a hook gets 10. Nothing may hold the lock for longer than this
 
 RECORDING = """# Whether worklog records, and the folders it never records.
 # A change reaches every open session right away.
@@ -49,34 +51,26 @@ def create(root: Path) -> None:
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, text in {".gitignore": f"{LOCK}\n", "recording.toml": RECORDING}.items():
         if not (root / name).exists():
-            (root / name).write_text(text, encoding="utf-8")
-    (root / paths.FORMAT).write_text(json.dumps(KINDS, indent=2) + "\n", encoding="utf-8")
+            files.write(root / name, text)
+    files.write(root / paths.FORMAT, json.dumps(KINDS, indent=2) + "\n")
 
 
-def versions(root: Path) -> dict[str, int]:
+def version(root: Path, kind: str) -> int:
+    """The version the folder has that kind of file in."""
     path = root / paths.FORMAT
     try:
         found = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise DataError(f"couldn't read {path} ({error})") from error
-    if not isinstance(found, dict) or not all(type(v) is int and v > 0 for v in found.values()):
-        raise DataError(f"couldn't read {path} (it isn't a version for each kind of file)")
-    return found
-
-
-def folder(root: Path, kind: str, *, adding: bool = False) -> Path:
-    """The folder for that kind of file. With `adding`, which only makes sense for a kind
-    whose lines stand alone, a session older than the folder gets one of its own."""
-    mine, theirs = KINDS[kind], versions(root).get(kind, 1)
-    if theirs > mine and adding:
-        return root / "migrate" / f"{kind}-{mine}"
-    check(root, kind)
-    return root / kind
+    version = found.get(kind, 1) if isinstance(found, dict) else None
+    if type(version) is not int or version < 1:
+        raise DataError(f"couldn't read the version of the {kind} in {path}")
+    return version
 
 
 def check(root: Path, kind: str) -> None:
-    """Raise if this version of worklog can't read that kind of file."""
-    mine, theirs = KINDS[kind], versions(root).get(kind, 1)
+    """Raise unless this version of worklog can use that kind of file as it is."""
+    mine, theirs = KINDS[kind], version(root, kind)
     if theirs > mine:
         raise DataError(
             f"a newer worklog has updated the {kind} in {root}; restart this session, or update"
@@ -86,10 +80,40 @@ def check(root: Path, kind: str) -> None:
         raise DataError(f"the {kind} in {root} are in an older format and need migrating")
 
 
+def problems(root: Path) -> list[str]:
+    """What keeps this version from using the folder. Entries are recorded all the same."""
+    found = []
+    for kind in KINDS:
+        try:
+            check(root, kind)
+        except DataError as error:
+            found.append(str(error))
+    return list(dict.fromkeys(found))
+
+
+def folder(root: Path, kind: str, *, adding: bool = False) -> Path:
+    """The folder for that kind of file. With `adding`, which only makes sense for a kind
+    whose lines stand alone, it's one to put back later when the versions don't match."""
+    try:
+        check(root, kind)
+    except DataError:
+        if not adding:
+            raise
+        return root / "migrate" / f"{kind}-{KINDS[kind]}"
+    return root / kind
+
+
+def set_aside(root: Path, kind: str) -> bool:
+    """Whether any of that kind are in migrate/, waiting to be put back."""
+    return any((root / "migrate").glob(f"{kind}-*"))
+
+
 @contextmanager
 def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
     """Hold the folder while finding where to write and writing there, so files can't move
     or change in between. The system releases it if the process dies."""
+    if not (root / paths.FORMAT).exists():
+        raise DataError(f"{root} isn't set up as a worklog folder")
     handle = os.open(root / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         until = time.monotonic() + wait

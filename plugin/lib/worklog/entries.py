@@ -26,12 +26,12 @@ def add(
     folder. Fields that are None are left out."""
     if not SESSION.fullmatch(session):
         raise ValueError(f"{session!r} isn't a session id")
-    if not recording.load(root).allows(folder):
-        return False
     now = now or clock.now()
     entry = {"time": now.isoformat(timespec="seconds"), "kind": kind, "folder": folder}
     entry.update((name, value) for name, value in about.items() if value is not None)
     with data.locked(root):
+        if not recording.load(root).allows(folder):  # under the lock: it may have just changed
+            return False
         where = data.folder(root, "entries", adding=True)
         files.append_lines(where / now.date().isoformat() / f"{session}.jsonl", [entry])
     return True
@@ -41,6 +41,8 @@ def read(root: Path, day: date, day_starts: str, problems: list[str]) -> list[di
     """The workday's entries from every session, in order, with `time` as a datetime and the
     `session` each came from."""
     found = []
+    if data.set_aside(root, "entries"):
+        problems.append(f"some entries are in {root / 'migrate'}, so they're missing here")
     for name in (day.isoformat(), (day + timedelta(days=1)).isoformat()):
         folder = data.folder(root, "entries") / name
         for path in sorted(folder / name for name in files.names(folder, problems)):

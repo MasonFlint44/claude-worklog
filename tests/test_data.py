@@ -4,13 +4,15 @@ import json
 import subprocess
 import sys
 import textwrap
+import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 import sample_data
-from worklog import cli, config, data, entries, guide, plans
+from worklog import cli, config, data, entries, files, guide, plans
 
 LIB = Path(data.__file__).resolve().parents[1]
 DAY = date(2026, 3, 10)
@@ -28,8 +30,8 @@ def update(root, **versions):
     (root / "format.json").write_text(json.dumps({**data.KINDS, **versions}))
 
 
-def add(root, time="10:00", session="s1"):
-    now = datetime.fromisoformat(f"2026-03-10T{time}:00-05:00")
+def add(root, clock="10:00", session="s1"):
+    now = datetime.fromisoformat(f"2026-03-10T{clock}:00-05:00")
     return entries.add(root, session, "typed", "/work", now)
 
 
@@ -37,8 +39,23 @@ def add(root, time="10:00", session="s1"):
 
 
 def test_a_new_folder_is_private_and_at_the_current_versions(root):
-    assert data.versions(root) == data.KINDS
+    assert json.loads((root / "format.json").read_text()) == data.KINDS
+    assert data.problems(root) == []
     assert root.stat().st_mode & 0o077 == 0
+    assert (root / ".gitignore").read_text() == ".lock\n"
+
+
+def test_a_write_that_fails_leaves_what_was_there(tmp_path, monkeypatch):
+    path = tmp_path / "recording.toml"
+    files.write(path, "before")
+
+    def full(self, target):
+        raise OSError("no space")
+
+    monkeypatch.setattr(Path, "replace", full)
+    with pytest.raises(OSError, match="no space"):
+        files.write(path, "after")
+    assert [(p.name, p.read_text()) for p in tmp_path.iterdir()] == [("recording.toml", "before")]
 
 
 def test_making_one_keeps_what_is_there(tmp_path):
@@ -52,10 +69,20 @@ def test_making_one_keeps_what_is_there(tmp_path):
 @pytest.mark.parametrize(
     "text", ["", "[1]", '{"entries": "1"}', '{"entries": true}', '{"entries": 0}', "{"]
 )
-def test_a_damaged_format_file_is_said(root, text):
+def test_a_damaged_format_file_is_said_and_entries_are_set_aside(root, text):
     (root / "format.json").write_text(text)
+    assert add(root)
+    assert (root / "migrate" / "entries-1" / "2026-03-10" / "s1.jsonl").exists()
+    assert not (root / "entries").exists()
+    assert "couldn't read" in data.problems(root)[0]
     with pytest.raises(data.DataError, match="couldn't read"):
-        data.folder(root, "entries", adding=True)
+        entries.read(root, DAY, "06:00", [])
+
+
+def test_a_folder_that_is_not_set_up_is_left_alone(tmp_path):
+    with pytest.raises(data.DataError, match="isn't set up"):
+        add(tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
 
 # ---- versions ----
@@ -64,6 +91,14 @@ def test_a_damaged_format_file_is_said(root, text):
 def test_a_kind_that_is_not_listed_is_at_version_1(root):
     (root / "format.json").write_text("{}")
     assert data.folder(root, "entries") == root / "entries"
+
+
+def test_what_else_is_in_the_format_file_is_ignored(root):
+    """It's how a later version can keep more there without stopping this one."""
+    later = {"entries": 1, "plans": "what?", "note": "x", "more": {"entries": 9}}
+    (root / "format.json").write_text(json.dumps(later))
+    assert add(root)
+    assert len(entries.read(root, DAY, "06:00", [])) == 1
 
 
 def test_an_older_session_adds_entries_in_its_own_folder(root):
@@ -89,12 +124,23 @@ def test_only_the_kind_that_changed_is_affected(root):
     assert not (root / "plans").exists()
 
 
-def test_a_folder_behind_is_neither_read_nor_written(root, monkeypatch):
+def test_an_updated_session_records_before_the_folder_is_migrated(root, monkeypatch):
+    add(root)
     monkeypatch.setitem(data.KINDS, "entries", 2)
-    update(root, entries=1)
+    assert add(root, "11:00")
+    assert (root / "migrate" / "entries-2" / "2026-03-10" / "s1.jsonl").exists()
+    assert len((root / "entries" / "2026-03-10" / "s1.jsonl").read_text().splitlines()) == 1
     with pytest.raises(data.DataError, match="need migrating"):
-        add(root)
-    assert not (root / "entries").exists()
+        entries.read(root, DAY, "06:00", [])
+
+
+def test_entries_waiting_to_be_put_back_are_said_to_be_missing(root):
+    update(root, entries=2)
+    add(root)
+    update(root, entries=1)
+    problems = []
+    assert entries.read(root, DAY, "06:00", problems) == []
+    assert "they're missing here" in problems[0]
 
 
 def test_an_older_session_does_not_read_newer_settings(root):
@@ -119,6 +165,56 @@ def test_a_lock_that_is_held_is_waited_for_then_said(root):
         pass
     with data.locked(root, wait=0):
         pass  # free again
+
+
+def while_locked(root, waiting, change):
+    """Start `waiting`, make a change while it waits for the lock, then let it go on."""
+    failed = []
+
+    def run():
+        try:
+            waiting()
+        except Exception as error:
+            failed.append(error)
+
+    thread = threading.Thread(target=run)
+    with data.locked(root):
+        thread.start()
+        time.sleep(0.1)
+        change()
+    thread.join()
+    assert failed == []
+
+
+def test_an_entry_that_waited_goes_where_the_format_now_says(root):
+    while_locked(root, lambda: add(root), lambda: update(root, entries=2))
+    assert (root / "migrate" / "entries-1").exists()
+    assert not (root / "entries").exists()
+
+
+def test_an_entry_that_waited_is_not_recorded_if_its_folder_is_now_ignored(root):
+    ignore = 'on = true\nignored = ["/work"]\n'
+    while_locked(root, lambda: add(root), lambda: (root / "recording.toml").write_text(ignore))
+    assert entries.read(root, DAY, "06:00", []) == []
+
+
+def test_a_plan_that_waited_counts_what_was_saved_meanwhile(root):
+    now = datetime.fromisoformat("2026-03-10T08:00:00").astimezone()
+    block = {"start": "09:00", "end": "10:00", "what": "Mine"}
+    path = root / "plans" / "2026-03-10.jsonl"
+    other = {"block": 1, "start": now.isoformat(), "end": now.isoformat(), "what": "Theirs"}
+    save = {"time": now.isoformat(), "changes": [other]}
+    while_locked(
+        root,
+        lambda: plans.save(root, DAY, [block], "06:00", now),
+        lambda: files.append_lines(path, [save]),
+    )
+    blocks = plans.read(root, DAY, []).now()
+    assert {number: b.what for number, b in blocks.items()} == {1: "Theirs", 2: "Mine"}
+
+
+def test_the_wait_is_well_under_the_hooks_timeout():
+    assert data.LOCK_WAIT < 5
 
 
 def test_processes_writing_at_once_lose_nothing(root):
