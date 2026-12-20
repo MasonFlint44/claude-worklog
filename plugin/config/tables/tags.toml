@@ -12,8 +12,8 @@ computed = true
 text = "The lunch break."
 computed = true
 
-[after-hours]
-text = "Outside the working day."
+[off-hours]
+text = "Outside working hours: early, late, or on a day off."
 computed = true
 
 [testing]

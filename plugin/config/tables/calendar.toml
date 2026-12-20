@@ -1,0 +1,12 @@
+# The dates that aren't like any other: an add-on's for its team, then the user's. Each has a
+# `kind` from day-kinds.toml, a `start`, and an `end` when it's longer than a day. Time off
+# for part of one day has a time it's `from`, `until`, or both.
+#
+# [new-years-day-2027]
+# kind = "holiday"
+# start = 2027-01-01
+#
+# [dentist]
+# kind = "time-off"
+# start = 2027-01-12
+# from = "14:00"

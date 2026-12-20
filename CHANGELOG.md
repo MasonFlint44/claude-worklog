@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.7 — 2026-12-20
+
+- The user's week (`tables/weekdays.toml`), with each day's hours, and a calendar
+  (`tables/calendar.toml`) of holidays, time off, release freezes, caution periods and key
+  dates. An add-on can bring its team's dates and its own kinds of day.
+- `worklog dates`: what a date is, counting working days or days with card work, and the
+  next day something can be released on. It says when the calendar may be missing holidays.
+- The `lunch_starts` and `lunch_ends` settings.
+- A new day starts at 4:00 AM by default, not 6:00, and only in the log, the plan and the
+  wrap. Between midnight and then, skills are told which day that is.
+- The `after-hours` tag is now `off-hours`: it's also early mornings and days off.
+
 ## 0.0.6 — 2026-12-19
 
 - `worklog sync` commits what changed in the data folder, and with `--push` pushes it. A push

@@ -3,6 +3,12 @@
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
 worklog plan [DAY]            the day's plan (YYYY-MM-DD; today without it) and what changed
+worklog dates [on DATE]       whether it's a working day, its hours and what it rules out
+worklog dates add DATE N      the Nth working day after DATE, or before it with -N
+worklog dates count FROM TO   the working days after FROM, through TO
+    --cards                   with add and count: only days with card work
+worklog dates release [DATE]  the first day from DATE (today without it) to release on
+    --risky                   for a change that isn't low-risk
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -25,7 +31,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, clock, config, data, guide, paths, plans, recording, sync
+from worklog import addons, clock, config, data, days, guide, paths, plans, recording, sync
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -204,6 +210,93 @@ def said(change: plans.Change) -> str:
     return f"changed {at}" + (f", was {span(change.old)}" if moved else "")
 
 
+def run_dates(args: list[str]) -> int:
+    options = {"--cards", "--risky"} & set(args)
+    command, *given = [arg for arg in args if arg not in options] or ["on"]
+    allowed = {"add": {"--cards"}, "count": {"--cards"}, "release": {"--risky"}}
+    if options - allowed.get(command, set()):
+        return usage()
+    settings = config.load()
+    limit, kind = "works", "working days"
+    if "--cards" in options:
+        limit, kind = "cards", "days with card work"
+    try:
+        match command, [a_date(text) for text in given[:1]], given[1:]:
+            case "on", start, []:
+                day = days.on(settings, *(start or [a_date()]))
+                passed, lines = [day], about_day(settings, day)
+            case "add", [start], [count]:
+                number = a_number(count)
+                passed = days.add(settings, start, number, limit)
+                way = "before" if number < 0 else "after"
+                lines = [f"{a_day(passed[-1].date)} ({kind} {way} {a_day(start)}: {abs(number)})"]
+            case "count", [start], [end]:
+                passed = days.through(settings, start, a_date(end))
+                number = sum(getattr(day, limit) for day in passed)
+                lines = [f"{number} ({kind} after {a_day(start)}, through {a_day(a_date(end))})"]
+            case "release", start, []:
+                limit = "risky_releases" if "--risky" in options else "releases"
+                passed = days.release(settings, *(start or [a_date()]), limit)
+                lines = [f"{a_day(passed[-1].date)} (the first day to release on)"]
+            case _:
+                return usage()
+    except (ValueError, days.DatesError) as error:
+        print(f"worklog: {error}", file=sys.stderr)
+        return 1
+    if command != "on":
+        for row_id, dates in days.left_out(settings, passed, limit).items():
+            ends = sorted({min(dates), max(dates)})
+            lines.append(f"- left out: {row_id}, {' to '.join(a_day(day) for day in ends)}")
+    last = days.last_holiday(settings)
+    if last is None:
+        lines.append("There are no holidays in the calendar, so none were taken into account.")
+    elif any(day.date > last for day in passed):
+        lines.append(f"The calendar's last holiday is {a_day(last)}; later ones may be missing.")
+    print("\n".join(lines))
+    print_problems(settings)
+    return 0
+
+
+def a_date(text: str = "") -> date:
+    """A date on the calendar; today, when there's none."""
+    try:
+        return date.fromisoformat(text) if text else clock.now().date()
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a date, such as 2027-01-31") from None
+
+
+def a_number(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a number of days") from None
+
+
+def a_day(day: date) -> str:
+    return f"{day:%a %Y-%m-%d}"
+
+
+def about_day(settings: config.Config, day: days.Day) -> list[str]:
+    about = f"{a_day(day.date)}: not a working day."
+    if day.works:
+        hours = " and ".join(f"{start:%H:%M}–{end:%H:%M}" for start, end in day.hours)
+        lunch = "–".join(settings.settings[name].value for name in ("lunch_starts", "lunch_ends"))
+        about = f"{a_day(day.date)}: a working day, {hours}, lunch {lunch}."
+        about += " No card work." * (not day.cards)
+        if not day.risky_releases:
+            about += " Only low-risk releases." if day.releases else " No releases."
+    rows = [(row_id, settings.tables["calendar"][row_id]["kind"]) for row_id in day.dates]
+    return [about] + [
+        f"- {row_id} ({kind}): {settings.tables['day-kinds'][kind]['text']}"
+        for row_id, kind in rows
+    ]
+
+
+def usage() -> int:
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
 def run_sync(args: list[str]) -> int:
     root = paths.data_folder()
     if root is None:
@@ -211,8 +304,7 @@ def run_sync(args: list[str]) -> int:
     push, if_due = "--push" in args, "--if-due" in args
     message = " ".join(arg for arg in args if arg not in ("--push", "--if-due"))
     if message.startswith("-"):
-        print(__doc__, file=sys.stderr)
-        return 2
+        return usage()
     # Python's own way with these would leave git running, with the locks let go.
     before = {
         number: signal.signal(number, lambda which, _: sys.exit(128 + which))
@@ -280,6 +372,7 @@ def all_settings(settings: config.Config) -> list[str]:
                 off = "not in use, "
             about = settings.standard_text(row) if table == "standards" else row.get("text", "")
             label = ": ".join(part for part in (row.get("name"), about) if part)
+            label = label or ", ".join(f"{k} {v}" for k, v in row.items() if k != "on")
             lines.append(f"{row_id}  ({off}{settings.owners[table, row_id]}) {label}")
     off = [name for name, folder in settings.addons.items() if not folder]
     if off or settings.waiting:
@@ -307,8 +400,8 @@ def one_setting(settings: config.Config, name: str) -> list[str] | None:
 
 
 def shown(value: Any) -> str:
-    """As TOML writes it, which for these types is how JSON does."""
-    return json.dumps(value, ensure_ascii=False)
+    """As TOML writes it, which is how JSON does, except for a date."""
+    return str(value) if isinstance(value, date) else json.dumps(value, ensure_ascii=False)
 
 
 def main(argv: list[str]) -> int:
@@ -326,6 +419,8 @@ def main(argv: list[str]) -> int:
         print(folder)
     elif command == ["plan"] and len(argv) <= 2:
         return show_plan(*argv[1:])
+    elif command == ["dates"]:
+        return run_dates(argv[1:])
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:
@@ -335,6 +430,5 @@ def main(argv: list[str]) -> int:
     elif argv[:2] == ["settings", "get"] and len(argv) == 3:
         return show_settings(argv[2])
     else:
-        print(__doc__, file=sys.stderr)
-        return 2
+        return usage()
     return 0

@@ -348,10 +348,10 @@ def test_dropped_blocks_are_listed_in_order(root, capsys):
 
 
 def test_today_is_the_workday_by_the_setting(root, capsys, monkeypatch):
-    monkeypatch.setattr(clock, "now", lambda: at("05:00"))
+    monkeypatch.setattr(clock, "now", lambda: at("03:30"))
     cli.main(["plan"])
     assert "for 2026-03-09" in capsys.readouterr().out
-    (root / "settings.toml").write_text('day_starts = "04:30"\n')
+    (root / "settings.toml").write_text('day_starts = "03:00"\n')
     cli.main(["plan"])
     assert "for 2026-03-10" in capsys.readouterr().out
 

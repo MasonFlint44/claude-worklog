@@ -1,0 +1,23 @@
+# What a date in the calendar can be, and what it rules out. All four are true unless set:
+# `works` (it's a working day), `cards` (time goes to cards), `releases` (anything can be
+# released) and `risky_releases` (so can what isn't low-risk). When kinds overlap, what one
+# rules out stays out.
+
+[holiday]
+text = "A day the whole company is off."
+works = false
+
+[time-off]
+text = "The user is off."
+works = false
+
+[freeze]
+text = "Nothing is released."
+releases = false
+
+[caution]
+text = "Only low-risk changes are released."
+risky_releases = false
+
+[key-date]
+text = "A date to keep in mind. It rules nothing out."

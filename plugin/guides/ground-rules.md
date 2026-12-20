@@ -24,6 +24,7 @@ first rule.
   and why; never report it as nothing found. If another source could answer, offer it
   rather than switching to it, unless the skill names it as the fallback.
 - **Compute, don't eyeball.** Dates, working days and totals come from worklog's commands.
+  `worklog dates` counts days and says what a date is.
   Run `date` before you write the current time or reason from it; the "Loaded" line is
   only when the skill started.
 - **Keep little of the calendar.** Read what the task needs, but save only the title, the

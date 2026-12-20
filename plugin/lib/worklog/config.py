@@ -23,6 +23,7 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,13 @@ SKILLS = {
     "pr-review",
     "report",
 }
-TYPES = {"bool": bool, "int": int, "text": str, "list": list, "time": str}
+
+
+class Time(str):
+    """A time of day, which TOML files have as text: "06:00"."""
+
+
+TYPES = {"bool": bool, "int": int, "text": str, "list": list, "time": Time}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 USER_ONLY = {"addons"}  # an add-on can't bring in others
 
@@ -56,6 +63,9 @@ REQUIRED = {
     "card-kinds": {"name": str, "text": str},
     "categories": {"text": str},
     "tags": {"text": str},
+    "weekdays": {"starts": Time, "ends": Time},
+    "day-kinds": {"text": str},
+    "calendar": {"kind": str, "start": date},
 }
 OPTIONAL = {
     "standards": {"skills": list, "statuses": list},
@@ -63,7 +73,11 @@ OPTIONAL = {
     "card-kinds": {"needs": str, "done": str},
     "categories": {},
     "tags": {"computed": bool},
+    "weekdays": {},
+    "day-kinds": {"works": bool, "cards": bool, "releases": bool, "risky_releases": bool},
+    "calendar": {"end": date, "from": Time, "until": Time},
 }
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 FIELD = re.compile(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}")  # in a standard's text: {{kept}} or {filled}
 
@@ -77,16 +91,17 @@ class Setting:
     description: str
     before: str = ""  # for a time: it has to be earlier than this
     owner: str = "default"
+    default: Any = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.default = self.value
 
     def problem(self, value: Any) -> str:
         """What the value has to be, when it isn't."""
-        if self.type == "time":
-            early = isinstance(value, str) and (not self.before or value < self.before)
-            if early and TIME.fullmatch(value):
-                return ""
-            limit = f", before {self.before}" if self.before else ""
-            return f'a time in quotes, such as "06:00"{limit}'
-        return "" if fits(value, TYPES[self.type]) else named(TYPES[self.type])
+        kind = TYPES[self.type]
+        if fits(value, kind) and (not self.before or value < self.before):
+            return ""
+        return named(kind) + (f", before {self.before}" if self.before else "")
 
 
 @dataclass
@@ -193,12 +208,15 @@ def load(found: dict[str, Path] | None = None) -> Config:
     for table in REQUIRED:
         config.tables[table] = {}
     change_tables(config, "default", defaults)
+    usual = {day: dict(row) for day, row in config.tables["weekdays"].items()}
     for owner, folder in config.layers:
         is_user = owner == "the user"
         values = mine if is_user else parse(folder / "settings.toml", config.problems)
         change_settings(config, owner, folder / "settings.toml", values)
         change_tables(config, owner, folder)
     check_standards(config, skills)
+    check_hours(config, usual)
+    check_calendar(config)
     config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
     return config
 
@@ -240,14 +258,24 @@ def parse(path: Path, problems: list[str]) -> dict[str, Any]:
 
 
 def fits(value: Any, kind: type) -> bool:
-    """Whether the value is of that type. A bool isn't a number, and lists hold text."""
+    """Whether the value is of that type. A bool isn't a number, a date has no time, and lists
+    hold text."""
+    if kind is Time:
+        return isinstance(value, str) and bool(TIME.fullmatch(value))
     if kind is list:
         return isinstance(value, list) and all(isinstance(item, str) for item in value)
     return type(value) is kind
 
 
 def named(kind: type) -> str:
-    return {bool: "true or false", int: "a whole number", str: "text", list: "a list of text"}[kind]
+    return {
+        bool: "true or false",
+        int: "a whole number",
+        str: "text",
+        list: "a list of text",
+        Time: 'a time in quotes, such as "06:00"',
+        date: "a date without quotes, such as 2027-01-31",
+    }[kind]
 
 
 def change_settings(config: Config, owner: str, path: Path, values: dict[str, Any]) -> None:
@@ -376,3 +404,55 @@ def check_standards(config: Config, skills: set[str]) -> None:
             config.unknown(f"{where('statuses')} names a status that isn't there: {status}")
         if row["on"] and config.lacks_status(row) and not unknown:
             config.problems.append(f"{where('statuses')} has no status that's on")
+
+
+def check_hours(config: Config, usual: dict[str, Row]) -> None:
+    """Every day and lunch start before they end, or go back to the default hours."""
+    table = config.tables["weekdays"]
+    for day in [day for day in table if day not in WEEKDAYS]:
+        path = config.sources["weekdays", day, "starts"]
+        config.problems.append(f"{path}: {day} isn't a day of the week")
+        del table[day]
+    for day, row in table.items():
+        if not in_order(config, row["starts"], row["ends"]):
+            path = config.sources["weekdays", day, "ends"]
+            config.problems.append(f"{path}: {day} {wrong_way(config, row['starts'], row['ends'])}")
+            row.update(starts=usual[day]["starts"], ends=usual[day]["ends"])
+    lunch = [config.settings[name] for name in ("lunch_starts", "lunch_ends")]
+    starts, ends = (setting.value for setting in lunch)
+    if not in_order(config, starts, ends):
+        config.problems.append(f"settings.toml: lunch {wrong_way(config, starts, ends)}")
+        for setting in lunch:
+            setting.value, setting.owner = setting.default, "default"
+
+
+def in_order(config: Config, start: str, end: str) -> bool:
+    """Whether the first comes before the second, in a day that begins at `day_starts`."""
+    begins = config.settings["day_starts"].value
+    return (start < begins, start) < (end < begins, end)
+
+
+def wrong_way(config: Config, start: str, end: str) -> str:
+    begins = config.settings["day_starts"].value
+    return f"starts at {start} and ends at {end}, in a day that begins at {begins} (day_starts)"
+
+
+def check_calendar(config: Config) -> None:
+    """Leave out the rows that can't be right, saying why."""
+    table, kinds = config.tables["calendar"], config.tables["day-kinds"]
+    for row_id, row in list(table.items()):
+        where = f"{config.sources['calendar', row_id, 'start']}: {row_id}"
+        timed = [row[name] for name in ("from", "until") if name in row]
+        if row["kind"] not in kinds:
+            config.unknown(f"{where} has a kind that isn't there: {row['kind']}")
+        elif row.get("end", row["start"]) < row["start"]:
+            config.problems.append(f"{where} ends before it starts")
+        elif timed and kinds[row["kind"]].get("works", True):
+            config.problems.append(f"{where} has times, which are only for being off")
+        elif timed and row.get("end", row["start"]) != row["start"]:
+            config.problems.append(f"{where} has times, which are only for one day")
+        elif len(timed) == 2 and not in_order(config, *timed):
+            config.problems.append(f"{where} {wrong_way(config, *timed)}")
+        else:
+            continue
+        del table[row_id]

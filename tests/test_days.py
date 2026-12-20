@@ -1,0 +1,361 @@
+"""The calendar, the usual week and the hours, and `worklog dates`.
+
+2026-03-10 is a Tuesday."""
+
+from datetime import date, datetime
+
+import pytest
+
+from worklog import cli, clock, config, data, days
+
+FULL = "kind = 'time-off'\nstart = 2026-03-10\n"
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    data.create(tmp_path / "log")
+    monkeypatch.setenv("WORKLOG_HOME", str(tmp_path / "log"))
+    moment = datetime.fromisoformat("2026-03-10T10:00:00").astimezone()
+    monkeypatch.setattr(clock, "now", lambda: moment)
+    return tmp_path / "log"
+
+
+def table(root, name, text):
+    (root / "tables").mkdir(parents=True, exist_ok=True)
+    (root / "tables" / f"{name}.toml").write_text(text)
+
+
+def loaded():
+    settings = config.load()
+    assert settings.problems == []
+    return settings
+
+
+def march(day):
+    return date(2026, 3, day)
+
+
+def hours(day):
+    return [f"{start:%H:%M}-{end:%H:%M}" for start, end in day.hours]
+
+
+def dates(capsys, *args):
+    assert cli.main(["dates", *args]) == 0
+    return capsys.readouterr().out.splitlines()
+
+
+# ---- one day ----
+
+
+def test_a_usual_week(root):
+    found = [days.on(loaded(), march(day)) for day in range(9, 16)]
+    assert [day.works for day in found] == [True] * 5 + [False] * 2
+    assert hours(found[0]) == ["09:00-17:00"]
+    assert found[6].hours == []
+
+
+def test_one_weekday_can_differ(root):
+    table(root, "weekdays", "[monday]\nends = '15:30'\n[friday]\non = false\n[sunday]\non = true\n")
+    settings = loaded()
+    assert hours(days.on(settings, march(9))) == ["09:00-15:30"]
+    assert hours(days.on(settings, march(10))) == ["09:00-17:00"]
+    assert not days.on(settings, march(13)).works
+    assert days.on(settings, march(15)).works
+
+
+def test_a_shift_that_ends_after_midnight(root):
+    table(root, "weekdays", "[monday]\nstarts = '18:00'\nends = '02:00'\n")
+    ((start, end),) = days.on(loaded(), march(9)).hours
+    assert (start.day, end.day, (end - start).total_seconds()) == (9, 10, 8 * 3600)
+
+
+@pytest.mark.parametrize(
+    ("kind", "allowed"),  # works, cards, releases, risky_releases
+    [
+        ("holiday", (False, False, False, False)),
+        ("time-off", (False, False, False, False)),
+        ("freeze", (True, True, False, False)),
+        ("caution", (True, True, True, False)),
+        ("key-date", (True, True, True, True)),
+        ("hack-day", (True, False, True, True)),
+    ],
+)
+def test_what_each_kind_rules_out(root, kind, allowed):
+    table(root, "day-kinds", "[hack-day]\ntext = 'Other work.'\ncards = false\n")
+    table(root, "calendar", f"[x]\nkind = '{kind}'\nstart = 2026-03-10\nend = 2026-03-11\n")
+    for day in (10, 11):
+        found = days.on(loaded(), march(day))
+        assert (found.works, found.cards, found.releases, found.risky_releases) == allowed
+        assert found.dates == ["x"]
+    for day in (9, 12):
+        assert days.on(loaded(), march(day)).risky_releases
+        assert days.on(loaded(), march(day)).dates == []
+
+
+def test_what_one_kind_rules_out_stays_out(root):
+    rows = "[a]\nkind = 'freeze'\nstart = 2026-03-10\n[b]\nkind = 'caution'\nstart = 2026-03-10\n"
+    table(root, "calendar", rows)
+    found = days.on(loaded(), march(10))
+    assert (found.works, found.releases) == (True, False)
+
+
+@pytest.mark.parametrize(
+    ("times", "left"),
+    [
+        ("from = '14:00'", ["09:00-14:00"]),
+        ("until = '11:00'", ["11:00-17:00"]),
+        ("from = '11:00'\nuntil = '13:30'", ["09:00-11:00", "13:30-17:00"]),
+        ("from = '07:00'\nuntil = '10:00'", ["10:00-17:00"]),
+        ("from = '18:00'\nuntil = '19:00'", ["09:00-17:00"]),
+        ("from = '07:00'\nuntil = '08:00'", ["09:00-17:00"]),
+        ("from = '08:00'\nuntil = '18:00'", []),
+        ("from = '17:00'", ["09:00-17:00"]),
+    ],
+)
+def test_off_for_part_of_a_day(root, times, left):
+    table(root, "calendar", f"[x]\n{FULL}{times}\n")
+    found = days.on(loaded(), march(10))
+    assert hours(found) == left
+    assert found.works is bool(left)
+
+
+def test_two_absences_in_one_day(root):
+    rows = f"[a]\n{FULL}from = '10:00'\nuntil = '11:00'\n[b]\n{FULL}from = '15:00'\n"
+    table(root, "calendar", rows)
+    assert hours(days.on(loaded(), march(10))) == ["09:00-10:00", "11:00-15:00"]
+
+
+def test_a_row_or_a_kind_that_is_off_does_nothing(root):
+    table(root, "calendar", f"[x]\n{FULL}on = false\n[y]\nkind = 'freeze'\nstart = 2026-03-10\n")
+    table(root, "day-kinds", "[freeze]\non = false\n")
+    found = days.on(loaded(), march(10))
+    assert found.risky_releases
+    assert found.dates == []
+
+
+def test_a_team_sets_the_dates_and_the_user_has_the_last_word(root, tmp_path):
+    team = tmp_path / "team"
+    rows = (
+        "[spring]\nkind = 'holiday'\nstart = 2026-03-10\n[f]\nkind = 'freeze'\nstart = 2026-03-11\n"
+    )
+    table(team / "worklog", "calendar", rows)
+    (root / "settings.toml").write_text('addons = ["team@m"]\n')
+    table(root, "calendar", "[spring]\non = false\n")
+    settings = config.load({"team@m": team})
+    assert settings.problems == []
+    assert days.on(settings, march(10)).works
+    assert not days.on(settings, march(11)).releases
+
+
+def test_the_settings_show_the_calendar(root, capsys):
+    table(root, "calendar", f"[x]\n{FULL}from = '14:00'\n")
+    cli.main(["settings", "list"])
+    out = capsys.readouterr().out
+    assert "x  (the user) kind time-off, start 2026-03-10, from 14:00" in out
+    assert "sunday  (off, default) starts 09:00, ends 17:00" in out
+    assert cli.main(["settings", "get", "calendar.x"]) == 0
+    assert "start = 2026-03-10\n" in capsys.readouterr().out
+
+
+# ---- mistakes ----
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "problem"),
+    [
+        ("weekdays", "[funday]\nstarts = '09:00'\nends = '10:00'\n", "isn't a day of the week"),
+        ("weekdays", "[monday]\nstarts = '18:00'\n", "monday starts at 18:00 and ends at 17:00"),
+        ("weekdays", "[monday]\nstarts = 9\n", 'has to be a time in quotes, such as "06:00"'),
+        ("weekdays", "[monday]\nends = 15:30:00\n", "has to be a time in quotes"),
+        ("calendar", "[x]\nkind = 'holiday'\n", "a new row needs start"),
+        ("calendar", "[x]\nkind = 'holiday'\nstart = '2026-03-10'\n", "a date without quotes"),
+        ("calendar", "[x]\nkind = 'holiday'\nstart = 2026-03-10T10:00:00\n", "a date without"),
+        ("calendar", "[x]\nkind = 'hoilday'\nstart = 2026-03-10\n", "a kind that isn't there"),
+        ("calendar", f"[x]\n{FULL}end = 2026-03-09\n", "x ends before it starts"),
+        ("calendar", f"[x]\n{FULL}end = 2026-03-11\nfrom = '12:00'\n", "only for one day"),
+        ("calendar", f"[x]\n{FULL}from = '12:00'\nuntil = '11:00'\n", "starts at 12:00 and ends"),
+        (
+            "calendar",
+            "[x]\nkind = 'freeze'\nstart = 2026-03-10\nfrom = '12:00'\n",
+            "only for being off",
+        ),
+    ],
+)
+def test_a_mistake_is_said_and_the_day_is_as_usual(root, name, text, problem):
+    table(root, name, text)
+    settings = config.load()
+    assert len(settings.problems) == 1
+    assert problem in settings.problems[0]
+    assert f"{name}.toml" in settings.problems[0]
+    assert list(settings.tables["weekdays"]) == list(config.WEEKDAYS)
+    assert settings.tables["calendar"] == {}
+    for day in (9, 10):
+        found = days.on(settings, march(day))
+        assert hours(found) == ["09:00-17:00"]
+        assert found.risky_releases
+
+
+def test_lunch_that_ends_before_it_starts_is_the_default_one(root):
+    (root / "settings.toml").write_text('lunch_starts = "13:30"\n')
+    settings = config.load()
+    assert "lunch starts at 13:30 and ends at 13:00" in settings.problems[0]
+    assert settings.settings["lunch_starts"].value == "12:00"
+    (root / "settings.toml").write_text('lunch_starts = "13:30"\nlunch_ends = "14:00"\n')
+    assert loaded().settings["lunch_ends"].value == "14:00"
+
+
+def test_a_kind_from_an_add_on_that_is_off_is_not_a_mistake(root):
+    (root / "settings.toml").write_text('addons = ["team@m"]\n')
+    table(root, "calendar", "[x]\nkind = 'hack-day'\nstart = 2026-03-10\n")
+    settings = config.load({})
+    assert settings.problems == []
+    assert "hack-day" in settings.waiting[0]
+
+
+# ---- counting ----
+
+
+@pytest.fixture
+def spring(root):
+    """A holiday on Friday the 13th, hack days on the 17th and 18th, and a freeze from the
+    19th to the 22nd."""
+    table(root, "day-kinds", "[hack-day]\ntext = 'Other work.'\ncards = false\n")
+    table(
+        root,
+        "calendar",
+        "[spring]\nkind = 'holiday'\nstart = 2026-03-13\n"
+        "[hack]\nkind = 'hack-day'\nstart = 2026-03-17\nend = 2026-03-18\n"
+        "[quarter]\nkind = 'freeze'\nstart = 2026-03-19\nend = 2026-03-22\n"
+        "[careful]\nkind = 'caution'\nstart = 2026-03-23\n"
+        "[later]\nkind = 'holiday'\nstart = 2026-12-25\n",
+    )
+    return root
+
+
+@pytest.mark.parametrize(
+    ("start", "count", "limit", "end"),
+    [
+        (10, 1, "works", 11),
+        (10, 3, "works", 16),  # past the holiday and the weekend
+        (10, 4, "works", 17),
+        (10, 4, "cards", 19),  # and the hack days
+        (14, 1, "works", 16),  # from a Saturday
+        (16, -1, "works", 12),
+        (19, -2, "cards", 12),
+    ],
+)
+def test_adding_days_and_counting_them_agree(spring, start, count, limit, end):
+    settings = loaded()
+    assert days.add(settings, march(start), count, limit)[-1].date == march(end)
+    if count > 0:
+        passed = days.through(settings, march(start), march(end))
+        assert sum(getattr(day, limit) for day in passed) == count
+
+
+def test_the_command_says_what_was_left_out(spring, capsys):
+    assert dates(capsys, "add", "2026-03-10", "4", "--cards") == [
+        "Thu 2026-03-19 (days with card work after Tue 2026-03-10: 4)",
+        "- left out: spring, Fri 2026-03-13",
+        "- left out: hack, Tue 2026-03-17 to Wed 2026-03-18",
+    ]
+    assert dates(capsys, "add", "2026-03-16", "-2") == [
+        "Wed 2026-03-11 (working days before Mon 2026-03-16: 2)",
+        "- left out: spring, Fri 2026-03-13",
+    ]
+    assert dates(capsys, "count", "2026-03-10", "2026-03-18") == [
+        "5 (working days after Tue 2026-03-10, through Wed 2026-03-18)",
+        "- left out: spring, Fri 2026-03-13",
+    ]
+    assert dates(capsys, "count", "2026-03-10", "2026-03-10")[0].startswith("0 ")
+
+
+def test_the_first_day_to_release_on(spring, capsys):
+    assert dates(capsys, "release") == ["Tue 2026-03-10 (the first day to release on)"]
+    assert dates(capsys, "release", "2026-03-19") == [
+        "Mon 2026-03-23 (the first day to release on)",
+        "- left out: quarter, Thu 2026-03-19 to Fri 2026-03-20",
+    ]
+    assert dates(capsys, "release", "2026-03-19", "--risky") == [
+        "Tue 2026-03-24 (the first day to release on)",
+        "- left out: quarter, Thu 2026-03-19 to Fri 2026-03-20",
+        "- left out: careful, Mon 2026-03-23",
+    ]
+
+
+def test_a_morning_off_is_not_why_a_day_was_left_out(spring, capsys):
+    with (spring / "tables" / "calendar.toml").open("a") as out:
+        out.write("[dentist]\nkind = 'time-off'\nstart = 2026-03-19\nuntil = '11:00'\n")
+    assert "dentist" not in str(dates(capsys, "release", "2026-03-19"))
+    with (spring / "tables" / "calendar.toml").open("a") as out:
+        out.write("[away]\nkind = 'time-off'\nstart = 2026-03-11\nfrom = '08:00'\n")
+    assert dates(capsys, "add", "2026-03-10", "1")[1:] == ["- left out: away, Wed 2026-03-11"]
+
+
+def test_what_the_command_says_about_a_day(spring, capsys):
+    assert dates(capsys) == dates(capsys, "on", "2026-03-10")
+    assert dates(capsys) == ["Tue 2026-03-10: a working day, 09:00–17:00, lunch 12:00–13:00."]
+    assert dates(capsys, "on", "2026-03-13") == [
+        "Fri 2026-03-13: not a working day.",
+        "- spring (holiday): A day the whole company is off.",
+    ]
+    assert dates(capsys, "on", "2026-03-17")[0].endswith("13:00. No card work.")
+    assert dates(capsys, "on", "2026-03-19")[0].endswith("13:00. No releases.")
+    assert dates(capsys, "on", "2026-03-23")[0].endswith("13:00. Only low-risk releases.")
+
+
+def test_dates_are_the_calendars_even_after_midnight(root, capsys, monkeypatch):
+    late = datetime.fromisoformat("2026-03-11T00:40:00").astimezone()
+    monkeypatch.setattr(clock, "now", lambda: late)
+    assert dates(capsys)[0].startswith("Wed 2026-03-11")
+
+
+def test_holidays_that_may_be_missing_are_said(spring, capsys):
+    (last,) = dates(capsys, "add", "2026-12-28", "2")[1:]
+    assert last == "The calendar's last holiday is Fri 2026-12-25; later ones may be missing."
+    table(spring, "calendar", "[x]\nkind = 'holiday'\nstart = 2026-12-24\nend = 2027-01-01\n")
+    assert "last holiday is Fri 2027-01-01" in dates(capsys, "on", "2027-01-02")[-1]
+    assert len(dates(capsys, "on", "2026-12-31")) == 2
+    table(spring, "calendar", "")
+    assert "no holidays in the calendar" in dates(capsys, "add", "2026-03-10", "2")[1]
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (["on", "tuesday"], "'tuesday' isn't a date, such as 2027-01-31"),
+        (["add", "2026-02-30", "1"], "isn't a date"),
+        (["add", "2026-03-10", "0"], "can't be 0"),
+        (["add", "2026-03-10", "two"], "'two' isn't a number of days"),
+        (["add", "2026-03-10", "99999999999"], "more than 10 years"),
+        (["add", "9999-12-30", "9"], "too far"),
+        (["count", "2026-03-10", "2026-03-09"], "is before"),
+    ],
+)
+def test_no_answer_is_said(root, capsys, args, problem):
+    assert cli.main(["dates", *args]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert problem in err
+
+
+def test_a_week_with_no_working_days_gives_up(root, capsys):
+    rows = "".join(f"[{day}]\non = false\n" for day in config.WEEKDAYS)
+    table(root, "weekdays", rows)
+    assert cli.main(["dates", "release"]) == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["add", "2026-03-10"],
+        ["count", "2026-03-10"],
+        ["on", "2026-03-10", "2026-03-11"],
+        ["release", "2026-03-10", "5"],
+        ["add", "2026-03-10", "5", "--risky"],
+        ["release", "--cards"],
+        ["what"],
+    ],
+)
+def test_a_wrong_command_shows_how(root, capsys, args):
+    assert cli.main(["dates", *args]) == 2
+    assert "worklog dates add DATE N" in capsys.readouterr().err

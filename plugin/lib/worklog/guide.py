@@ -14,9 +14,8 @@ decide. A team's conventions are standards, which the user can see and turn off.
 from __future__ import annotations
 
 import re
-from datetime import datetime
 
-from worklog import config, files, paths
+from worklog import clock, config, files, paths
 
 RULES = "ground-rules.md"
 STANDARDS = """# The user's standards
@@ -50,5 +49,8 @@ def text(skill: str = "", settings: config.Config | None = None) -> str:
     if problems:
         listed = "\n".join(f"- {problem}" for problem in problems)
         notices = [f"Tell the user about these problems with worklog's settings:\n\n{listed}"]
-    loaded = f"Loaded {datetime.now().astimezone():%A %Y-%m-%d %H:%M %z}."
+    now, day_starts = clock.now(), settings.settings["day_starts"].value
+    loaded = f"Loaded {now:%A %Y-%m-%d %H:%M %z}."
+    if (counts := clock.workday(now, day_starts)) != now.date():
+        loaded += f" In the log, plan and wrap, it's still {counts:%A %Y-%m-%d} until {day_starts}."
     return "\n\n".join([*notices, rules, *parts, loaded])
