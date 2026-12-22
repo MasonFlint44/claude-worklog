@@ -108,6 +108,8 @@ Principles:
   - old and new formats never mix, and the folder a file is in says its version.
 
   Every release relies on this rule, so it was there from the start.
+- A new field that can be left out needs no new version: a version that doesn't know it
+  leaves it out. One that changes what's already there means a new version.
 - A migration runs by itself, in the background, when a kind is in an older format or
   anything is waiting in `migrate/`. It holds the lock syncs use, so only one session runs
   it and no sync commits it halfway:
@@ -257,7 +259,8 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - The first due date is what was agreed; changing it is a move and needs a reason. Its notice
   is the working days from when people were told to the old date. A move can be marked as
   agreed by whoever is owed the date. Clearing the date is a move whose new date isn't known
-  yet, and setting it later finishes that move.
+  yet, and setting it later finishes that move; whoever agreed to the first part agreed to
+  the whole.
 - Blocked is something in the way; paused is set aside for something else, which clears the
   due date.
 - The result compares the first time it was finished with the due date then. Rework after
