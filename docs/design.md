@@ -329,7 +329,7 @@ it's still listed.
 
 Run by Claude when they fit: `daily-plan`, `daily-wrap`, `daily-standup`,
 `weekly-wrap`, `card-plan`, `card-update`, `meeting-prep`, `meeting-debrief`,
-`time-off`, `deploy-prep`, `deploy`, `pr-review`, `report`.
+`time-off`, `deploy-prep`, `deploy`, `pr-review`, `create-pr`, `report`.
 
 Run only when the user types them (`disable-model-invocation`, so they cost no context):
 `setup`, `doctor`, `migrate`, `settings`, `logging`, `log`.
