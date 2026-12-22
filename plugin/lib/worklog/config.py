@@ -43,6 +43,7 @@ SKILLS = {
     "deploy-prep",
     "deploy",
     "pr-review",
+    "create-pr",
     "report",
 }
 
