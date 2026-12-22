@@ -251,7 +251,7 @@ def test_a_cleared_date_and_the_next_one_are_one_move(root):
 
 def test_a_pause_clears_the_date_and_the_same_one_again_is_no_move(root):
     card = happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
-    assert (card.due, card.moves[0].agreed) == (None, True)
+    assert (card.due, card.moves[0].agreed) == (None, None)
     card = happened(root, ("resume", 12), ("due", 12, {"date": march(18)}))
     assert (card.due, card.moves) == (march(18), [])
 
@@ -264,25 +264,32 @@ def turn_on_agreeing(root):
     (root / "tables" / "standards.toml").write_text(AGREED)
 
 
-def test_after_someone_elses_pause_the_date_counts_as_agreed(root, capsys):
+def test_after_someone_elses_pause_the_date_is_agreed_with_them(root, capsys):
     turn_on_agreeing(root)
     happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
     said = run(capsys, "resume", "EX-1", "--on", "2026-03-16")
     assert "- Paused Wed 2026-03-11 to Mon 2026-03-16, by Sam: outage" in said
-    said = str(run(capsys, "due", "EX-1", "2026-03-25", "--on", "2026-03-16"))
-    assert "to Wed 2026-03-25, 5 working days' notice, after a pause by Sam: outage" in said
-    (move,) = cards.read(root, "EX-1", []).moves
-    assert (move.agreed, move.paused_by) == (True, "Sam")
-    run(capsys, "due", "EX-1", "2026-03-27", "--why", "x", "--not-agreed")
-    move = cards.read(root, "EX-1", []).moves[-1]
-    assert (move.agreed, move.paused_by) == (False, "")  # the next one is its own
+    again = ("due", "EX-1", "2026-03-25", "--on", "2026-03-16")
+    problem = refused(capsys, *again)
+    assert "was 2026-03-25 agreed with Sam, who paused it? Ask the user" in problem
+    said = str(run(capsys, *again, "--agreed"))
+    assert "to Wed 2026-03-25, 5 working days' notice, after a pause by Sam, agreed: outage" in said
+    # The next one didn't come from the pause.
+    problem = refused(capsys, "due", "EX-1", "2026-03-27", "--why", "x")
+    assert "agreed with whoever is owed it" in problem
 
 
-def test_a_new_date_can_be_not_agreed_after_someone_elses_pause(root, capsys):
+def test_a_new_date_after_someone_elses_pause_can_be_not_agreed(root, capsys):
     turn_on_agreeing(root)
     happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
     said = str(run(capsys, "due", "EX-1", "2026-03-25", "--not-agreed"))
     assert "after a pause by Sam, not agreed: outage" in said
+
+
+def test_without_the_standard_a_pause_agrees_nothing(root):
+    pause = ("pause", 11, {"by": "Sam", "why": "x"})
+    (move,) = happened(root, ADDED, STARTED, DUE, pause, ("due", 16, {"date": march(25)})).moves
+    assert (move.agreed, move.paused_by) == (None, "Sam")
 
 
 def test_after_the_users_own_pause_it_has_to_be_said(root, capsys):
@@ -325,47 +332,37 @@ def test_a_cleared_date_is_asked_about_once_the_new_one_is_known(root, capsys):
 
 
 @pytest.mark.parametrize(
-    ("before", "by", "asked"),
+    ("before", "by", "whom"),
     [
-        (("due", 11, {"why": "wait"}), "Sam", False),
-        (("due", 11, {"why": "wait"}), "user", True),
-        (("pause", 11, {"by": "user", "why": "wait"}), "Sam", False),
-        (("pause", 11, {"by": "Sam", "why": "wait"}), "user", True),
+        (("due", 11, {"why": "wait"}), "Sam", "Sam, who paused it"),
+        (("due", 11, {"why": "wait"}), "user", "whoever is owed it"),
+        (("pause", 11, {"by": "user", "why": "wait"}), "Sam", "Sam, who paused it"),
+        (("pause", 11, {"by": "Sam", "why": "wait"}), "user", "whoever is owed it"),
     ],
 )
-def test_the_last_pause_decides_whose_delay_it_is(root, capsys, before, by, asked):
+def test_the_date_is_agreed_with_whoever_paused_it_last(root, capsys, before, by, whom):
     turn_on_agreeing(root)
     happened(root, ADDED, STARTED, DUE, before)
     if before[0] == "pause":
         happened(root, ("resume", 12))
     happened(root, ("pause", 12, {"by": by, "why": "outage"}))
-    if asked:
-        assert "agreed with whoever" in refused(capsys, "due", "EX-1", "2026-03-25")
-        return
-    said = str(run(capsys, "due", "EX-1", "2026-03-25"))
-    assert "after a pause by Sam: wait; then outage" in said
+    assert f"agreed with {whom}?" in refused(capsys, "due", "EX-1", "2026-03-25")
+    said = str(run(capsys, "due", "EX-1", "2026-03-25", "--agreed"))
+    assert f"after a pause by {'you' if by == 'user' else by}, agreed: wait; then outage" in said
     assert len(cards.read(root, "EX-1", []).moves) == 1
 
 
-def test_correcting_who_paused_it_says_what_is_unanswered(root, capsys):
+def test_an_earlier_date_recorded_late_leaves_the_next_one_unanswered(root, capsys):
     turn_on_agreeing(root)
-    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "x"}))
-    happened(root, ("due", 12, {"date": march(25), "why": "longer"}))
+    happened(root, ADDED, STARTED)
+    run(capsys, "due", "EX-1", "2026-03-18", "--on", "2026-03-16", "--why", "x")
+    said = run(capsys, "due", "EX-1", "2026-03-17", "--on", "2026-03-13")
     missing = (
-        "Nobody has said whether Wed 2026-03-25 was agreed: ask the user, then undo event 5 and"
-        " record it again with --on 2026-03-12."
+        "Nobody has said whether Wed 2026-03-18 was agreed: ask the user, then undo event 3 and"
+        " record it again with --on 2026-03-16."
     )
-    assert run(capsys, "undo", "EX-1", "4", "--why", "it was me")[-1] == missing
-    again = ("pause", "EX-1", "--by", "user", "--why", "x", "--on", "2026-03-11")
-    assert missing not in run(capsys, *again)  # it's been said
-
-
-def test_a_late_move_can_leave_a_later_one_unanswered(root, capsys):
-    turn_on_agreeing(root)
-    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "x"}))
-    happened(root, ("due", 16, {"date": march(25), "why": "longer"}))
-    said = run(capsys, "due", "EX-1", "2026-03-18", "--on", "2026-03-13")
-    assert "Nobody has said whether Wed 2026-03-25 was agreed" in said[-1]
+    assert said[-1] == missing
+    assert missing not in run(capsys, "note", "EX-1", "x")  # it's been said
 
 
 def test_undo_repairs_a_card_that_contradicts_itself(root, capsys):

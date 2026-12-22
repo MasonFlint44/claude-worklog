@@ -27,5 +27,5 @@ skills = ["daily-wrap", "card-update"]
 
 [agreed-dates]
 on = false
-text = "When a due date moves, the new one is agreed with whoever is owed it. Ask the user whether it was when they haven't said, and record the answer."
+text = "When a due date moves, the new one is agreed with whoever is owed it, or with whoever paused the card, if someone else did. Ask the user whether it was when they haven't said, and record the answer."
 skills = ["daily-wrap", "card-plan", "card-update", "report"]

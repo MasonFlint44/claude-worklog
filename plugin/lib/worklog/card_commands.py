@@ -148,8 +148,8 @@ def a_step(text: str) -> tuple[date, str]:
 
 
 def unanswered(card: Card) -> list[str]:
-    """What to do about moves that had an answer until this event, such as when the pause they
-    came from is undone. Any other time it's asked before the move is saved."""
+    """What to do about dates that this event made into moves, such as a first one when an earlier
+    one is recorded late. Any other time it's asked before the move is saved."""
     on = {event.number: event.on for event in card.events}
     return [
         f"Nobody has said whether {shown(move.new)} was agreed: ask the user, then undo event"
@@ -268,8 +268,7 @@ def moved(config: Config, move: Move) -> str:
         notice = f"{working_days(worked(config, move.told, move.old))}' notice"
         notice = notice.replace("day' ", "day's ")
     how = f", after a pause by {person(move.paused_by)}" if move.paused_by else ""
-    theirs = move.paused_by not in ("", cards.USER)  # and so agreed, which goes without saying
-    if asks_agreed(config) and move.agreed is not None and not (theirs and move.agreed):
+    if asks_agreed(config) and move.agreed is not None:
         how += ", agreed" if move.agreed else ", not agreed"
     return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{how}: {move.why}"
 
