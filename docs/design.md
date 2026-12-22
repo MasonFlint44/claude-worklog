@@ -263,10 +263,10 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Blocked means it can't be worked on until something is cleared. Paused means it could be,
   but it's set aside for now, whoever decided that. A pause says who did, and clears the due
   date.
-- A move is agreed or it isn't, which is said once the new date is known. After a pause that
-  someone else decided, the next date counts as agreed, since the delay was theirs to
-  decide; after the user's own, it's like any move. When there was more than one pause, the
-  last decides.
+- A move is agreed or it isn't, which is said once the new date is known. It's agreed with
+  whoever is owed the date or, after a pause that someone else decided, with them: agreeing
+  to a pause isn't agreeing to the date that follows. When there was more than one pause,
+  it's whoever decided the last.
 - Whether moved dates have to be agreed is a standard, off by default, since many people set
   their own dates. With it on, a move isn't saved without the answer, so Claude asks. With
   it off, it's never asked or shown. Reports skip moves without an answer.
