@@ -257,17 +257,19 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Each event has the day it happened, which can be earlier than when it's recorded. They're
   read in that order, and one that can't be right, such as closing a card twice, is refused.
   A wrong one is undone by another event, so the history stays.
-- The first due date is what was agreed; changing it is a move and needs a reason. Its notice
-  is the working days from when people were told to the old date. Clearing the date is a move whose new date isn't known
-  yet, and setting it later finishes that move.
+- The first due date is what was agreed; changing it is a move and needs a reason. Its
+  notice is the working days from when people were told to the old date. Clearing the date
+  is a move whose new date isn't known yet, and setting it later finishes that move.
 - Blocked means it can't be worked on until something is cleared. Paused means it could be,
   but it's set aside for now, whoever decided that. A pause says who did, and clears the due
   date.
-- A move is agreed or it isn't. After a pause that someone else decided, the next date counts
-  as agreed, since the delay was theirs to decide; after the user's own, it's like any move.
+- A move is agreed or it isn't, which is said once the new date is known. After a pause that
+  someone else decided, the next date counts as agreed, since the delay was theirs to
+  decide; after the user's own, it's like any move. When there was more than one pause, the
+  last decides.
 - Whether moved dates have to be agreed is a standard, off by default, since many people set
-  their own dates. With it on, a move isn't saved without the answer, so Claude asks. With it
-  off, it's never asked or shown. Reports skip moves from before it was on.
+  their own dates. With it on, a move isn't saved without the answer, so Claude asks. With
+  it off, it's never asked or shown. Reports skip moves without an answer.
 - The result compares the first time it was finished with the due date then. Rework after
   that isn't a missed date, so reopening clears the date and the next one is a new agreement.
 
