@@ -19,6 +19,7 @@ standard has. Two braces, {{name}}, stay as they are with one pair removed.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import tomllib
@@ -52,7 +53,7 @@ class Time(str):
     """A time of day, which TOML files have as text: "06:00"."""
 
 
-TYPES = {"bool": bool, "int": int, "text": str, "list": list, "time": Time}
+TYPES = {"bool": bool, "int": int, "number": float, "text": str, "list": list, "time": Time}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 USER_ONLY = {"addons"}  # an add-on can't bring in others
 
@@ -265,6 +266,8 @@ def fits(value: Any, kind: type) -> bool:
         return isinstance(value, str) and bool(TIME.fullmatch(value))
     if kind is list:
         return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    if kind is float:  # a whole number is one too
+        return type(value) in (int, float) and math.isfinite(value)
     return type(value) is kind
 
 
@@ -272,6 +275,7 @@ def named(kind: type) -> str:
     return {
         bool: "true or false",
         int: "a whole number",
+        float: "a number",
         str: "text",
         list: "a list of text",
         Time: 'a time in quotes, such as "06:00"',

@@ -1,4 +1,4 @@
-# Every setting: its type (bool, int, text, list or time), default and description; a time
+# Every setting: its type (bool, int, number, text, list or time), default and description; a time
 # can also have the one it must be `before`. To change one, put `name = value` in
 # settings.toml in the data folder.
 
@@ -22,6 +22,16 @@ description = "When lunch usually starts."
 type = "time"
 default = "13:00"
 description = "When lunch usually ends."
+
+[card_hours]
+type = "number"
+default = 4
+description = "Hours of card work in a working day, until there's enough card time to work it out."
+
+[buffer]
+type = "number"
+default = 1.6
+description = "What an estimate is multiplied by for its due date, until enough cards have closed to work it out."
 
 [sync_minutes]
 type = "int"

@@ -9,6 +9,28 @@ worklog dates count FROM TO   the working days after FROM, through TO
     --cards                   with add and count: only days with card work
 worklog dates release [DATE]  the first day from DATE (today without it) to release on
     --risky                   for a change that isn't low-risk
+worklog card list [--all]     the open cards, or every card
+worklog card show CARD        where a card stands, and what happened to it, by number
+worklog card add CARD TITLE [--kind KIND]
+worklog card edit CARD [--title TITLE] [--kind KIND]
+worklog card start CARD
+worklog card block CARD       something's in the way; needs --why
+worklog card pause CARD       set aside for something else, which clears its due date; --why
+worklog card resume CARD      after either
+worklog card due CARD DATE    or `none`, when a new date isn't known yet; a change needs --why
+    --agreed                  with due and pause: whoever is owed the date agreed to the change
+    --told DATE               with due and pause: when people heard, if that was another day
+worklog card estimate CARD HOURS [--draft LOW/LIKELY/HIGH] [--left HOURS]
+worklog card left CARD HOURS  the hours left
+worklog card plan CARD [--start DATE] [--due DATE] [--deploy DATE] [--step "DATE WHAT"]...
+                              what's planned; --due is a date not agreed yet, --step replaces
+                              every step, and `none` clears any of them
+worklog card note CARD TEXT   what's true of it now, in a line
+worklog card close CARD [--dropped]
+worklog card reopen CARD      needs --why
+worklog card undo CARD N      take back event N, recorded by mistake; needs --why
+    --on DATE                 with any of these: the day it happened, if not today
+    --why REASON              with any of these
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -31,7 +53,21 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, clock, config, data, dates, days, guide, paths, plans, recording, sync
+from worklog import (
+    addons,
+    card_commands,
+    cards,
+    clock,
+    config,
+    data,
+    dates,
+    days,
+    guide,
+    paths,
+    plans,
+    recording,
+    sync,
+)
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -225,6 +261,26 @@ def run_dates(args: list[str]) -> int:
     return 0
 
 
+def run_card(args: list[str]) -> int:
+    root = paths.data_folder()
+    if root is None:
+        return no_data_folder()
+    settings, problems = config.load(), []
+    try:
+        lines = card_commands.answer(root, settings, args, problems)
+    except (cards.CardError, days.DatesError, data.DataError, OSError) as error:
+        print(f"worklog: {error}", file=sys.stderr)
+        print_problems(settings)
+        return 1
+    if lines is None:
+        return usage()
+    print("\n".join(lines))
+    for problem in problems:
+        print(f"worklog: {problem}", file=sys.stderr)
+    print_problems(settings)
+    return 1 if problems else 0
+
+
 def usage() -> int:
     print(__doc__, file=sys.stderr)
     return 2
@@ -354,6 +410,8 @@ def main(argv: list[str]) -> int:
         return show_plan(*argv[1:])
     elif command == ["dates"]:
         return run_dates(argv[1:])
+    elif command == ["card"]:
+        return run_card(argv[1:])
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:

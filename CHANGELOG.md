@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.8 — 2026-12-21
+
+- `worklog card` keeps what the board doesn't: when a card started, its estimate, its due date
+  and why it moved, what blocked it, and the plan for it. Each thing that happened is saved
+  once, with its reason, and where the card stands is worked out from that.
+- The `card_hours` and `buffer` settings, where estimates start from, and a `number` type for
+  settings.
+
 ## 0.0.7 — 2026-12-20
 
 - The user's week (`tables/weekdays.toml`), with each day's hours, and a calendar
