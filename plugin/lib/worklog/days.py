@@ -11,10 +11,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from worklog import clock
-from worklog.config import WEEKDAYS, Config
+from worklog.config import WEEKDAYS, Config, last_day, part_of_day
 
 LIMITS = ("works", "cards", "releases", "risky_releases")
-FARTHEST = 3660  # days to look through before giving up
+# Days to look through, about 10 years. Without a limit, a week with no working days in it
+# would be searched forever.
+MOST_DAYS = 3660
 ONE = timedelta(days=1)
 
 
@@ -46,12 +48,12 @@ def on(config: Config, day: date) -> Day:
     found = []
     kinds = config.rows("day-kinds")
     for row_id, row in config.rows("calendar").items():
-        if row["kind"] not in kinds or not row["start"] <= day <= row.get("end", row["start"]):
+        if row["kind"] not in kinds or not row["start_date"] <= day <= last_day(row):
             continue
         found.append(row_id)
-        if "from" in row or "until" in row:
-            away = clock.at(day, row["from"], day_starts) if "from" in row else starts
-            back = clock.end_at(day, row["until"], day_starts) if "until" in row else ends
+        if part_of_day(row):
+            away = clock.at(day, row["start_time"], day_starts) if "start_time" in row else starts
+            back = clock.end_at(day, row["end_time"], day_starts) if "end_time" in row else ends
             hours = [
                 part
                 for start, end in hours
@@ -85,6 +87,8 @@ def through(config: Config, start: date, end: date) -> list[Day]:
     """The days after `start`, through `end`: the notice a change on `start` gives."""
     if end < start:
         raise DatesError(f"{end} is before {start}")
+    if (end - start).days > MOST_DAYS:
+        raise DatesError(f"{start} and {end} are more than 10 years apart")
     return [step(config, start, n) for n in range(1, (end - start).days + 1)]
 
 
@@ -97,12 +101,12 @@ def release(config: Config, start: date, limit: str = "releases") -> list[Day]:
 
 
 def step(config: Config, start: date, count: int) -> Day:
-    if abs(count) > FARTHEST:
-        raise DatesError(f"it's more than {FARTHEST // 366} years from {start}")
+    if abs(count) > MOST_DAYS:
+        raise DatesError(f"there's no such day within 10 years of {start}")
     try:
         return on(config, start + count * ONE)
-    except (OverflowError, ValueError):  # which one depends on the Python
-        raise DatesError(f"it's too far from {start}") from None
+    except (OverflowError, ValueError):  # past the year 9999; which one depends on the Python
+        raise DatesError(f"there's no such day after {start}, or before it") from None
 
 
 def left_out(config: Config, passed: list[Day], limit: str) -> dict[str, list[date]]:
@@ -114,7 +118,7 @@ def left_out(config: Config, passed: list[Day], limit: str) -> dict[str, list[da
         for row_id in day.dates:
             row = config.tables["calendar"][row_id]
             kind = config.tables["day-kinds"][row["kind"]]
-            part = day.works and ("from" in row or "until" in row)  # they still work that day
+            part = day.works and part_of_day(row)  # they still work that day
             limits = {"works", limit, *(["releases"] if limit == "risky_releases" else [])}
             if not part and not all(kind.get(name, True) for name in limits):
                 found.setdefault(row_id, []).append(day.date)
@@ -124,4 +128,4 @@ def left_out(config: Config, passed: list[Day], limit: str) -> dict[str, list[da
 def last_holiday(config: Config) -> date | None:
     """Past it, holidays may be missing from the calendar."""
     rows = [row for row in config.rows("calendar").values() if row["kind"] == "holiday"]
-    return max((row.get("end", row["start"]) for row in rows), default=None)
+    return max((last_day(row) for row in rows), default=None)

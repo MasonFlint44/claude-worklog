@@ -31,7 +31,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, clock, config, data, days, guide, paths, plans, recording, sync
+from worklog import addons, clock, config, data, dates, days, guide, paths, plans, recording, sync
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -211,102 +211,17 @@ def said(change: plans.Change) -> str:
 
 
 def run_dates(args: list[str]) -> int:
-    options = {"--cards", "--risky"} & set(args)
-    command, *given = [arg for arg in args if arg not in options] or ["on"]
-    allowed = {"add": {"--cards"}, "count": {"--cards"}, "release": {"--risky"}}
-    if options - allowed.get(command, set()):
-        return usage()
     settings = config.load()
-    limit, kind = "works", "working days"
-    if "--cards" in options:
-        limit, kind = "cards", "days with card work"
     try:
-        match command, [a_date(text) for text in given[:1]], given[1:]:
-            case "on", start, []:
-                day = days.on(settings, *(start or [a_date()]))
-                passed, lines = [day], about_day(settings, day)
-            case "add", [start], [count]:
-                number = a_number(count)
-                passed = days.add(settings, start, number, limit)
-                way = "before" if number < 0 else "after"
-                lines = [f"{a_day(passed[-1].date)} ({kind} {way} {a_day(start)}: {abs(number)})"]
-            case "count", [start], [end]:
-                passed = days.through(settings, start, a_date(end))
-                number = sum(getattr(day, limit) for day in passed)
-                lines = [f"{number} ({kind} after {a_day(start)}, through {a_day(a_date(end))})"]
-            case "release", start, []:
-                limit = "risky_releases" if "--risky" in options else "releases"
-                passed = days.release(settings, *(start or [a_date()]), limit)
-                lines = [f"{a_day(passed[-1].date)} (the first day to release on)"]
-            case _:
-                return usage()
-    except (ValueError, days.DatesError) as error:
+        lines = dates.answer(settings, args)
+    except days.DatesError as error:
         print(f"worklog: {error}", file=sys.stderr)
         return 1
-    if command != "on":
-        for row_id, dates in days.left_out(settings, passed, limit).items():
-            ends = sorted({min(dates), max(dates)})
-            lines.append(f"- left out: {row_id}, {' to '.join(a_day(day) for day in ends)}")
-    if command == "release" and not passed[-1].risky_releases:
-        lines.append("Only low-risk changes can go out then; `--risky` is for the rest.")
-    lines += not_counted(settings)
-    last = days.last_holiday(settings)
-    if last is None:
-        lines.append("There are no holidays in the calendar, so none were taken into account.")
-    elif any(day.date > last for day in passed):
-        lines.append(f"The calendar's last holiday is {a_day(last)}; later ones may be missing.")
+    if lines is None:
+        return usage()
     print("\n".join(lines))
     print_problems(settings)
     return 0
-
-
-def not_counted(settings: config.Config) -> list[str]:
-    """What an add-on would bring if it were on, since a date without it can be wrong."""
-    if not settings.missing_addons:
-        return []
-    off = ", ".join(name for name, folder in settings.addons.items() if not folder)
-    lines = [f"Any dates from add-ons that aren't on here weren't counted: {off or 'unknown'}."]
-    return lines + [f"- {line}" for line in settings.waiting if "calendar.toml: " in line]
-
-
-def a_date(text: str = "") -> date:
-    """A date on the calendar; today, when there's none."""
-    try:
-        return date.fromisoformat(text) if text else clock.now().date()
-    except ValueError:
-        raise ValueError(f"{text!r} isn't a date, such as 2027-01-31") from None
-
-
-def a_number(text: str) -> int:
-    try:
-        return int(text)
-    except ValueError:
-        raise ValueError(f"{text!r} isn't a number of days") from None
-
-
-def a_day(day: date) -> str:
-    return f"{day:%a %Y-%m-%d}"
-
-
-def about_day(settings: config.Config, day: days.Day) -> list[str]:
-    about = f"{a_day(day.date)}: not a working day."
-    if day.works:
-        hours = " and ".join(f"{start:%H:%M}–{end:%H:%M}" for start, end in day.hours)
-        lunch = [settings.settings[name].value for name in ("lunch_starts", "lunch_ends")]
-        at = clock.at(day.date, lunch[0], settings.settings["day_starts"].value)
-        if any(start <= at < end for start, end in day.hours):
-            hours += f", lunch {'–'.join(lunch)}"
-        about = f"{a_day(day.date)}: a working day, {hours}."
-        about += " No card work." * (not day.cards)
-        if not day.risky_releases:
-            about += " Only low-risk releases." if day.releases else " No releases."
-    lines = [about]
-    for row_id in day.dates:
-        row = settings.tables["calendar"][row_id]
-        times = "".join(f", {name} {row[name]}" for name in ("from", "until") if name in row)
-        text = settings.tables["day-kinds"][row["kind"]]["text"]
-        lines.append(f"- {row_id} ({row['kind']}{times}): {text}")
-    return lines
 
 
 def usage() -> int:

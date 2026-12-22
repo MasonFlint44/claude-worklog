@@ -66,7 +66,7 @@ REQUIRED = {
     "tags": {"text": str},
     "weekdays": {"starts": Time, "ends": Time},
     "day-kinds": {"text": str},
-    "calendar": {"kind": str, "start": date},
+    "calendar": {"kind": str, "start_date": date},
 }
 OPTIONAL = {
     "standards": {"skills": list, "statuses": list},
@@ -76,7 +76,7 @@ OPTIONAL = {
     "tags": {"computed": bool},
     "weekdays": {},
     "day-kinds": {"works": bool, "cards": bool, "releases": bool, "risky_releases": bool},
-    "calendar": {"end": date, "from": Time, "until": Time},
+    "calendar": {"end_date": date, "start_time": Time, "end_time": Time},
 }
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -427,15 +427,22 @@ def wrong_day(config: Config, table: str, row_id: str, row: Row) -> str:
         if row_id not in WEEKDAYS:
             return "isn't a day of the week"
         return wrong_order(config, row["starts"], row["ends"])
-    end = row.get("end", row["start"])
-    if end < row["start"]:
+    if last_day(row) < row["start_date"]:
         return "ends before it starts"
-    times = [row[name] for name in ("from", "until") if name in row]
+    times = [row[name] for name in ("start_time", "end_time") if name in row]
     if times and config.tables["day-kinds"][row["kind"]].get("works", True):
         return "has times, which are only for being off"
-    if times and end != row["start"]:
+    if times and last_day(row) != row["start_date"]:
         return "has times, which are only for one day"
     return wrong_order(config, *times) if len(times) == 2 else ""
+
+
+def last_day(row: Row) -> date:
+    return row.get("end_date", row["start_date"])
+
+
+def part_of_day(row: Row) -> bool:
+    return "start_time" in row or "end_time" in row
 
 
 def wrong_order(config: Config, start: str, end: str) -> str:

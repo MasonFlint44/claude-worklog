@@ -2,13 +2,14 @@
 
 2026-03-10 is a Tuesday."""
 
-from datetime import date, datetime
+import random
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from worklog import addons, cli, clock, config, data, days
 
-FULL = "kind = 'time-off'\nstart = 2026-03-10\n"
+FULL = "kind = 'time-off'\nstart_date = 2026-03-10\n"
 
 
 @pytest.fixture
@@ -103,7 +104,9 @@ def test_a_day_that_starts_after_work_does_is_said_once(root):
 )
 def test_what_each_kind_rules_out(root, kind, allowed):
     table(root, "day-kinds", "[hack-day]\ntext = 'Other work.'\ncards = false\n")
-    table(root, "calendar", f"[x]\nkind = '{kind}'\nstart = 2026-03-10\nend = 2026-03-11\n")
+    table(
+        root, "calendar", f"[x]\nkind = '{kind}'\nstart_date = 2026-03-10\nend_date = 2026-03-11\n"
+    )
     for day in (10, 11):
         found = days.on(loaded(), march(day))
         assert (found.works, found.cards, found.releases, found.risky_releases) == allowed
@@ -114,7 +117,8 @@ def test_what_each_kind_rules_out(root, kind, allowed):
 
 
 def test_what_one_kind_rules_out_stays_out(root):
-    rows = "[a]\nkind = 'freeze'\nstart = 2026-03-10\n[b]\nkind = 'caution'\nstart = 2026-03-10\n"
+    day = "start_date = 2026-03-10\n"
+    rows = f"[a]\nkind = 'freeze'\n{day}[b]\nkind = 'caution'\n{day}"
     table(root, "calendar", rows)
     found = days.on(loaded(), march(10))
     assert (found.works, found.releases) == (True, False)
@@ -123,15 +127,15 @@ def test_what_one_kind_rules_out_stays_out(root):
 @pytest.mark.parametrize(
     ("times", "left"),
     [
-        ("from = '14:00'", ["09:00-14:00"]),
-        ("until = '11:00'", ["11:00-17:00"]),
-        ("from = '11:00'\nuntil = '13:30'", ["09:00-11:00", "13:30-17:00"]),
-        ("from = '07:00'\nuntil = '10:00'", ["10:00-17:00"]),
-        ("from = '18:00'\nuntil = '19:00'", ["09:00-17:00"]),
-        ("from = '07:00'\nuntil = '08:00'", ["09:00-17:00"]),
-        ("from = '08:00'\nuntil = '18:00'", []),
-        ("from = '17:00'", ["09:00-17:00"]),
-        ("from = '16:00'\nuntil = '04:00'", ["09:00-16:00"]),
+        ("start_time = '14:00'", ["09:00-14:00"]),
+        ("end_time = '11:00'", ["11:00-17:00"]),
+        ("start_time = '11:00'\nend_time = '13:30'", ["09:00-11:00", "13:30-17:00"]),
+        ("start_time = '07:00'\nend_time = '10:00'", ["10:00-17:00"]),
+        ("start_time = '18:00'\nend_time = '19:00'", ["09:00-17:00"]),
+        ("start_time = '07:00'\nend_time = '08:00'", ["09:00-17:00"]),
+        ("start_time = '08:00'\nend_time = '18:00'", []),
+        ("start_time = '17:00'", ["09:00-17:00"]),
+        ("start_time = '16:00'\nend_time = '04:00'", ["09:00-16:00"]),
     ],
 )
 def test_off_for_part_of_a_day(root, times, left):
@@ -142,13 +146,15 @@ def test_off_for_part_of_a_day(root, times, left):
 
 
 def test_two_absences_in_one_day(root):
-    rows = f"[a]\n{FULL}from = '10:00'\nuntil = '11:00'\n[b]\n{FULL}from = '15:00'\n"
+    rows = f"[a]\n{FULL}start_time = '10:00'\nend_time = '11:00'\n[b]\n{FULL}start_time = '15:00'\n"
     table(root, "calendar", rows)
     assert hours(days.on(loaded(), march(10))) == ["09:00-10:00", "11:00-15:00"]
 
 
 def test_a_row_or_a_kind_that_is_off_does_nothing(root):
-    table(root, "calendar", f"[x]\n{FULL}on = false\n[y]\nkind = 'freeze'\nstart = 2026-03-10\n")
+    table(
+        root, "calendar", f"[x]\n{FULL}on = false\n[y]\nkind = 'freeze'\nstart_date = 2026-03-10\n"
+    )
     table(root, "day-kinds", "[freeze]\non = false\n")
     found = days.on(loaded(), march(10))
     assert found.risky_releases
@@ -158,7 +164,8 @@ def test_a_row_or_a_kind_that_is_off_does_nothing(root):
 def test_a_team_sets_the_dates_and_the_user_has_the_last_word(root, tmp_path):
     team = tmp_path / "team"
     rows = (
-        "[spring]\nkind = 'holiday'\nstart = 2026-03-10\n[f]\nkind = 'freeze'\nstart = 2026-03-11\n"
+        "[spring]\nkind = 'holiday'\nstart_date = 2026-03-10\n"
+        "[f]\nkind = 'freeze'\nstart_date = 2026-03-11\n"
     )
     table(team / "worklog", "calendar", rows)
     (root / "settings.toml").write_text('addons = ["team@m"]\n')
@@ -170,13 +177,13 @@ def test_a_team_sets_the_dates_and_the_user_has_the_last_word(root, tmp_path):
 
 
 def test_the_settings_show_the_calendar(root, capsys):
-    table(root, "calendar", f"[x]\n{FULL}from = '14:00'\n")
+    table(root, "calendar", f"[x]\n{FULL}start_time = '14:00'\n")
     cli.main(["settings", "list"])
     out = capsys.readouterr().out
-    assert "x  (the user) kind time-off, start 2026-03-10, from 14:00" in out
+    assert "x  (the user) kind time-off, start_date 2026-03-10, start_time 14:00" in out
     assert "sunday  (off, default) starts 09:00, ends 17:00" in out
     assert cli.main(["settings", "get", "calendar.x"]) == 0
-    assert "start = 2026-03-10\n" in capsys.readouterr().out
+    assert "start_date = 2026-03-10\n" in capsys.readouterr().out
 
 
 # ---- mistakes ----
@@ -190,19 +197,31 @@ def test_the_settings_show_the_calendar(root, capsys):
         ("weekdays", "[monday]\nstarts = 9\n", 'has to be a time in quotes, such as "06:00"'),
         ("weekdays", "[monday]\nends = 15:30:00\n", "has to be a time in quotes"),
         ("weekdays", "[monday]\nends = '15:30'\nstart = '08:00'\n", "no field called start"),
-        ("calendar", "[x]\nkind = 'holiday'\n", "a new row needs start"),
-        ("calendar", f"[x]\n{FULL}from = '2pm'\n", "from has to be a time in quotes"),
+        ("calendar", "[x]\nkind = 'holiday'\n", "a new row needs start_date"),
+        ("calendar", f"[x]\n{FULL}start_time = '2pm'\n", "start_time has to be a time in quotes"),
         ("calendar", f"[x]\n{FULL}untl = '11:00'\n", "no field called untl"),
-        ("calendar", f"[x]\n{FULL}end = '2026-03-13'\n", "end has to be a date without quotes"),
-        ("calendar", "[x]\nkind = 'holiday'\nstart = '2026-03-10'\n", "a date without quotes"),
-        ("calendar", "[x]\nkind = 'holiday'\nstart = 2026-03-10T10:00:00\n", "a date without"),
-        ("calendar", "[x]\nkind = 'hoilday'\nstart = 2026-03-10\n", "a kind that isn't there"),
-        ("calendar", f"[x]\n{FULL}end = 2026-03-09\n", "x ends before it starts"),
-        ("calendar", f"[x]\n{FULL}end = 2026-03-11\nfrom = '12:00'\n", "only for one day"),
-        ("calendar", f"[x]\n{FULL}from = '12:00'\nuntil = '11:00'\n", "starts at 12:00 and ends"),
         (
             "calendar",
-            "[x]\nkind = 'freeze'\nstart = 2026-03-10\nfrom = '12:00'\n",
+            f"[x]\n{FULL}end_date = '2026-03-13'\n",
+            "end_date has to be a date without quotes",
+        ),
+        ("calendar", "[x]\nkind = 'holiday'\nstart_date = '2026-03-10'\n", "a date without quotes"),
+        ("calendar", "[x]\nkind = 'holiday'\nstart_date = 2026-03-10T10:00:00\n", "a date without"),
+        ("calendar", "[x]\nkind = 'hoilday'\nstart_date = 2026-03-10\n", "a kind that isn't there"),
+        ("calendar", f"[x]\n{FULL}end_date = 2026-03-09\n", "x ends before it starts"),
+        (
+            "calendar",
+            f"[x]\n{FULL}end_date = 2026-03-11\nstart_time = '12:00'\n",
+            "only for one day",
+        ),
+        (
+            "calendar",
+            f"[x]\n{FULL}start_time = '12:00'\nend_time = '11:00'\n",
+            "starts at 12:00 and ends",
+        ),
+        (
+            "calendar",
+            "[x]\nkind = 'freeze'\nstart_date = 2026-03-10\nstart_time = '12:00'\n",
             "only for being off",
         ),
     ],
@@ -223,11 +242,17 @@ def test_a_mistake_is_said_and_the_day_is_as_usual(root, name, text, problem):
 
 @pytest.mark.parametrize(
     "change",
-    ["end = 2026-03-09", "kind = 'hoilday'", "from = '12:00'", "end = 'x'", "start = 2026-03-12"],
+    [
+        "end_date = 2026-03-09",
+        "kind = 'hoilday'",
+        "start_time = '12:00'",
+        "end_date = 'x'",
+        "start_date = 2026-03-12",
+    ],
 )
 def test_a_mistake_in_changing_a_teams_row_leaves_it_as_it_was(root, tmp_path, change):
     team = tmp_path / "team"
-    rows = "[x]\nkind = 'holiday'\nstart = 2026-03-10\nend = 2026-03-11\n"
+    rows = "[x]\nkind = 'holiday'\nstart_date = 2026-03-10\nend_date = 2026-03-11\n"
     table(team / "worklog", "calendar", rows)
     table(team / "worklog", "weekdays", "[thursday]\nstarts = '07:00'\nends = '15:00'\n")
     (root / "settings.toml").write_text('addons = ["team@m"]\n')
@@ -243,7 +268,7 @@ def test_a_mistake_in_changing_a_teams_row_leaves_it_as_it_was(root, tmp_path, c
 def test_a_kind_can_be_the_users_own_and_change_a_teams(root, tmp_path):
     """Kinds are read first, from everyone."""
     team = tmp_path / "team"
-    table(team / "worklog", "calendar", "[x]\nkind = 'retreat'\nstart = 2026-03-10\n")
+    table(team / "worklog", "calendar", "[x]\nkind = 'retreat'\nstart_date = 2026-03-10\n")
     (root / "settings.toml").write_text('addons = ["team@m"]\n')
     table(root, "day-kinds", "[retreat]\ntext = 'Away together.'\ncards = false\n")
     settings = config.load({"team@m": team})
@@ -253,7 +278,7 @@ def test_a_kind_can_be_the_users_own_and_change_a_teams(root, tmp_path):
 
 def test_dates_an_add_on_would_bring_are_said_to_be_missing(root, capsys, monkeypatch):
     (root / "settings.toml").write_text('addons = ["team@m"]\n')
-    table(root, "calendar", "[x]\nkind = 'hack-day'\nstart = 2026-03-10\n")
+    table(root, "calendar", "[x]\nkind = 'hack-day'\nstart_date = 2026-03-10\n")
     monkeypatch.setattr(addons, "for_session", lambda names: {})
     said = dates(capsys, "count", "2026-03-09", "2026-03-11")
     assert said[1] == "Any dates from add-ons that aren't on here weren't counted: team@m."
@@ -277,7 +302,7 @@ def test_lunch_that_ends_before_it_starts_is_the_default_one(root):
 
 def test_a_kind_from_an_add_on_that_is_off_is_not_a_mistake(root):
     (root / "settings.toml").write_text('addons = ["team@m"]\n')
-    table(root, "calendar", "[x]\nkind = 'hack-day'\nstart = 2026-03-10\n")
+    table(root, "calendar", "[x]\nkind = 'hack-day'\nstart_date = 2026-03-10\n")
     settings = config.load({})
     assert settings.problems == []
     assert "hack-day" in settings.waiting[0]
@@ -294,11 +319,11 @@ def spring(root):
     table(
         root,
         "calendar",
-        "[spring]\nkind = 'holiday'\nstart = 2026-03-13\n"
-        "[hack]\nkind = 'hack-day'\nstart = 2026-03-17\nend = 2026-03-18\n"
-        "[quarter]\nkind = 'freeze'\nstart = 2026-03-19\nend = 2026-03-22\n"
-        "[careful]\nkind = 'caution'\nstart = 2026-03-23\n"
-        "[later]\nkind = 'holiday'\nstart = 2026-12-25\n",
+        "[spring]\nkind = 'holiday'\nstart_date = 2026-03-13\n"
+        "[hack]\nkind = 'hack-day'\nstart_date = 2026-03-17\nend_date = 2026-03-18\n"
+        "[quarter]\nkind = 'freeze'\nstart_date = 2026-03-19\nend_date = 2026-03-22\n"
+        "[careful]\nkind = 'caution'\nstart_date = 2026-03-23\n"
+        "[later]\nkind = 'holiday'\nstart_date = 2026-12-25\n",
     )
     return root
 
@@ -356,10 +381,10 @@ def test_the_first_day_to_release_on(spring, capsys):
 
 def test_a_morning_off_is_not_why_a_day_was_left_out(spring, capsys):
     with (spring / "tables" / "calendar.toml").open("a") as out:
-        out.write("[dentist]\nkind = 'time-off'\nstart = 2026-03-19\nuntil = '11:00'\n")
+        out.write("[dentist]\nkind = 'time-off'\nstart_date = 2026-03-19\nend_time = '11:00'\n")
     assert "dentist" not in str(dates(capsys, "release", "2026-03-19"))
     with (spring / "tables" / "calendar.toml").open("a") as out:
-        out.write("[away]\nkind = 'time-off'\nstart = 2026-03-11\nfrom = '08:00'\n")
+        out.write("[away]\nkind = 'time-off'\nstart_date = 2026-03-11\nstart_time = '08:00'\n")
     assert dates(capsys, "add", "2026-03-10", "1")[1:] == ["- left out: away, Wed 2026-03-11"]
 
 
@@ -376,11 +401,25 @@ def test_what_the_command_says_about_a_day(spring, capsys):
 
 
 def test_part_of_a_day_off_says_when(root, capsys):
-    table(root, "calendar", f"[x]\n{FULL}until = '14:00'\n")
+    table(root, "calendar", f"[x]\n{FULL}end_time = '14:00'\n")
     assert dates(capsys)[:2] == [
         "Tue 2026-03-10: a working day, 14:00–17:00.",  # and lunch is over
         "- x (time-off, until 14:00): The user is off.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("times", "said"),
+    [
+        ("end_time = '12:00'", "12:00–17:00, lunch 12:00–13:00."),
+        ("end_time = '12:30'", "12:30–17:00."),
+        ("start_time = '12:30'", "09:00–12:30, lunch 12:00–13:00."),
+        ("start_time = '12:00'", "09:00–12:00."),
+    ],
+)
+def test_lunch_is_said_when_they_work_as_it_starts(root, capsys, times, said):
+    table(root, "calendar", f"[x]\n{FULL}{times}\n")
+    assert dates(capsys)[0] == f"Tue 2026-03-10: a working day, {said}"
 
 
 def test_dates_are_the_calendars_even_after_midnight(root, capsys, monkeypatch):
@@ -392,23 +431,45 @@ def test_dates_are_the_calendars_even_after_midnight(root, capsys, monkeypatch):
 def test_holidays_that_may_be_missing_are_said(spring, capsys):
     (last,) = dates(capsys, "add", "2026-12-28", "2")[1:]
     assert last == "The calendar's last holiday is Fri 2026-12-25; later ones may be missing."
-    table(spring, "calendar", "[x]\nkind = 'holiday'\nstart = 2026-12-24\nend = 2027-01-01\n")
+    table(
+        spring,
+        "calendar",
+        "[x]\nkind = 'holiday'\nstart_date = 2026-12-24\nend_date = 2027-01-01\n",
+    )
     assert "last holiday is Fri 2027-01-01" in dates(capsys, "on", "2027-01-02")[-1]
     assert len(dates(capsys, "on", "2026-12-31")) == 2
     table(spring, "calendar", "")
     assert "no holidays in the calendar" in dates(capsys, "add", "2026-03-10", "2")[1]
 
 
+def test_the_last_holiday_itself_needs_no_warning(spring, capsys):
+    assert len(dates(capsys, "on", "2026-12-25")) == 2
+    assert "may be missing" in dates(capsys, "on", "2026-12-26")[-1]
+
+
+def test_ten_years_is_as_far_as_it_looks(root):
+    settings, far = loaded(), march(10) + timedelta(3660)
+    assert len(days.through(settings, march(10), far)) == 3660
+    with pytest.raises(days.DatesError):
+        days.through(settings, march(10), far + timedelta(1))
+    assert days.step(settings, march(10), 3660).date == far
+    with pytest.raises(days.DatesError):
+        days.step(settings, march(10), 3661)
+
+
 @pytest.mark.parametrize(
     ("args", "problem"),
     [
         (["on", "tuesday"], "'tuesday' isn't a date, such as 2027-01-31"),
+        (["on", ""], "'' isn't a date"),  # such as a variable that wasn't set
         (["add", "2026-02-30", "1"], "isn't a date"),
         (["add", "2026-03-10", "0"], "can't be 0"),
         (["add", "2026-03-10", "two"], "'two' isn't a number of days"),
-        (["add", "2026-03-10", "99999999999"], "more than 10 years"),
-        (["add", "9999-12-30", "9"], "too far"),
+        (["add", "2026-03-10", "99999999999"], "no such day within 10 years"),
+        (["add", "9999-12-30", "9"], "no such day after 9999-12-30"),
+        (["add", "0001-01-02", "-9"], "no such day after 0001-01-02, or before it"),
         (["count", "2026-03-10", "2026-03-09"], "is before"),
+        (["count", "2026-03-10", "2062-03-10"], "more than 10 years apart"),
     ],
 )
 def test_no_answer_is_said(root, capsys, args, problem):
@@ -422,6 +483,37 @@ def test_a_week_with_no_working_days_gives_up(root, capsys):
     rows = "".join(f"[{day}]\non = false\n" for day in config.WEEKDAYS)
     table(root, "weekdays", rows)
     assert cli.main(["dates", "release"]) == 1
+    assert "no such day within 10 years of 2026-03-10" in capsys.readouterr().err
+
+
+def test_counting_agrees_with_a_plain_count(root):
+    """Random calendars, counted here a day at a time from lists of dates."""
+    kinds = {"holiday": {"works", "cards", "releases"}, "freeze": {"releases"}, "key-date": set()}
+    kinds |= {"time-off": kinds["holiday"], "caution": set()}
+    chance = random.Random(7)
+    for _ in range(25):
+        rows, out = [], {"works": set(), "cards": set(), "releases": set()}
+        for n in range(chance.randrange(12)):
+            kind = chance.choice(sorted(kinds))
+            first = march(1) + timedelta(chance.randrange(90))
+            length = chance.randrange(1, 8)
+            last = first + timedelta(length - 1)
+            rows.append(f"[r{n}]\nkind = '{kind}'\nstart_date = {first}\nend_date = {last}\n")
+            for limit in kinds[kind]:
+                out[limit] |= {first + timedelta(i) for i in range(length)}
+        table(root, "calendar", "".join(rows))
+        settings = loaded()
+        for limit, ruled_out in out.items():
+            start = march(1) + timedelta(chance.randrange(60))
+            after = [start + timedelta(n) for n in range(150)]
+            good = [day for day in after if day.weekday() < 5 and day not in ruled_out]
+            count = chance.randrange(1, 20)
+            end = [day for day in good if day > start][count - 1]
+            assert days.add(settings, start, count, limit)[-1].date == end
+            passed = days.through(settings, start, end)
+            assert sum(getattr(day, limit) for day in passed) == count
+            if limit == "releases":
+                assert days.release(settings, start)[-1].date == good[0]
 
 
 @pytest.mark.parametrize(

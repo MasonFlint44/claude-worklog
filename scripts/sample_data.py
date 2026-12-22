@@ -51,17 +51,17 @@ ends = "15:30"
 """
 CALENDAR = """[founders-day]
 kind = "holiday"
-start = {0}
+start_date = {0}
 
 [dentist]
 kind = "time-off"
-start = {1}
-until = "11:00"
+start_date = {1}
+end_time = "11:00"
 
 [month-end]
 kind = "freeze"
-start = {2}
-end = {3}
+start_date = {2}
+end_date = {3}
 """
 
 # time, session, folder, kind and the rest
