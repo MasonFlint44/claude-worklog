@@ -15,12 +15,18 @@ happens outside this repository, and none of its data comes here.
   and what was left out.
 - **Every skill PR opens with an inventory** of the previous version's behaviours (each
   step, check and rule, and the scripts it used), each marked kept, changed or dropped
-  with a reason. The author reviews the inventory before the skill is written.
+  with a reason. What's kept also says where it goes: worklog when it would help anyone,
+  the team's add-on, or the author's own settings. The author reviews the inventory
+  before the skill is written.
 - Each skill PR carries its `claude plugin eval` suite, run locally before the PR
   (`--max-cost-usd` and `--ablation none` while iterating). Evals aren't run in public CI.
 - Tests and evals use fake data from the sample data-folder generator (PR 5).
 - Before each push: gitleaks and the blocked-terms check (`scripts/prepush.py`), also
   run on PR descriptions and release notes before they're posted.
+- A practice not everyone follows is a standard, off by default, and is built with the skill
+  that uses it. A standard is only for what's worth a reminder: each one that's on is more
+  for Claude to keep in mind. How to write code belongs in each project's own `CLAUDE.md`,
+  since standards reach Claude only in worklog's skills.
 - Skills are written fresh, for the current models; scripts are ported where the logic
   is good.
 - Shell is portable: no GNU-only `date -d` or `sed -i`.
@@ -185,8 +191,8 @@ happens outside this repository, and none of its data comes here.
     tomorrow's prep and time off chained in; the close check; the off-hours addendum.
     Something already shared is corrected with a dated addendum, so nobody's copy
     changes silently.
-24. **`daily-standup`.** The line rules; posted only when asked. Corrections to
-    something already shared are dated addendums.
+24. **`daily-standup`.** The line rules; posted only when asked; replying to a team's bot is
+    left to an add-on. Corrections to something already shared are dated addendums.
 25. **`weekly-wrap`.** Shipped against due; dates moved with their notice; blockers and
     when they were raised; Claude's draft estimates against agreed hours; where card
     time went; the decisions review; key dates; the track record, checked per closed
@@ -195,37 +201,47 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 5: Cards and the rest
 
-26. **`card-plan`.** Card kind; Claude's draft estimate (low, likely, high from past
-    card time) for the user to correct; pieces of about 5 days (a setting); investigation
-    cards (time-boxed, due the working day after the time runs out, no buffer, findings
-    become cards); tracking cards; no estimate when the start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
-    night (a setting caps evening deploys a week, off by default); one checkpoint;
-    checklist rows by kind; the card's working plan; project notes read and written
-    back; re-planning with the notice for a moved date.
+26. **`card-plan`.** Card kind; Claude's draft estimate (low, likely, high from past card
+    time) for the user to correct; pieces of about 5 days (a setting); investigation cards
+    (time-boxed, due the working day after the time runs out, no buffer, findings become
+    cards); tracking cards; no estimate when the start is more than 5 working days out (a
+    setting); buffer and pace; the due date and the deploy day (a setting caps deploys
+    outside working hours a week, off by default); one checkpoint; checklist rows by kind;
+    the card's working plan; project notes read and written back; re-planning with the
+    notice for a moved date. Standard: every card that's started has a due date, or says why
+    it isn't known yet.
 27. **`card-update`.** Status moves under the workflow; notes; blocked; at risk; a date
-    passed without notice; closed; surprises and the same-day re-estimate; new bugs as
-    new cards; a bug in the code a pending deploy ships (hold or go); a fix that changes
-    an agreed design (a heads-up first); whether a moved date was agreed, when that
-    standard is on; prod bugs with the root-cause clock and the
-    first reply (settings); a lesson, and an incident not closed until what it left
-    behind is announced. Corrections to something already shared are dated addendums.
-28. **`meeting-prep`, `meeting-debrief`.** Sync prep with a demo, retro prep, 1:1 prep,
-    a manager brief; the debrief's routing, decisions included, a new commitment
-    becoming a standard on a yes, a follow-up message for asks not reached, proposed for
-    the user to decide on; attendance as a count.
+    passed without notice; closed; surprises; new bugs; a bug in the code a pending deploy
+    ships (hold or go); whether a moved date was agreed, when that standard is on; prod
+    bugs, with the first reply (a setting); a lesson, and an incident not closed until what
+    it left behind is announced. Standards: a card that gets blocked is raised with whoever
+    it affects the same day; work that turns out bigger than expected is re-estimated, and
+    people told, the same day; a new bug gets its own card, unless it's in code still being
+    written for this one; a bug in production that affected people gets a root-cause
+    write-up within 3 working days; people hear before an agreed design changes. Corrections
+    to something already shared are dated addendums.
+28. **`meeting-prep`, `meeting-debrief`.** Sync prep, retro prep, 1:1 prep, a manager brief;
+    the debrief's routing, decisions included, a new commitment becoming a standard on a
+    yes, a follow-up message for asks not reached, proposed for the user to decide on;
+    attendance as a count when its standard is on. Standards: something new to show means a
+    demo at the next sync; go to the meetings you're expected at, or say ahead that you'll
+    miss one.
 29. **`time-off`.** Sized by length: the out-of-office set, the checklist, hand-off notes.
 30. **`pr-review`, `create-pr` and the review check.** `pr-review` brought over from the
     author's PR review skill, made general; it uses the reviews-owed queue from PR 22, and
-    its drafts go in `drafts/` with the others. `create-pr` and the standard that a PR is
-    reviewed before it opens, off by default, with the hook that enforces it, as in
-    `design.md`, Reviewed before a PR opens. Needs PRs 12 and 13.
+    its drafts go in `drafts/` with the others. Where a team asks for reviews and answers
+    them is left to an add-on. `create-pr` and the standard that a PR is reviewed before it
+    opens, off by default, with the hook that enforces it, as in `design.md`, Reviewed
+    before a PR opens. Needs PRs 12 and 13.
 31. **`deploy-prep`, `deploy`.** Pre-flight questions; the four-part test plan (checks
     before filing, prod validation, the announcement gate, a rollback plan with a named
     trigger); deploy steps as a table, dated and shown in the plan and wrap; the launch
-    checklist for a new service (logging, metrics, a dashboard with memory and CPU,
-    actionable alerts, a runbook, a smoke test, repair paths, state that survives a
-    restart, speed measured deployed), anything missing becoming a card or a testing
-    step; the watch window, the release record and the announcement.
+    checklist for a new service, also a table, so an add-on can add to it (logging, metrics,
+    a dashboard with memory and CPU, actionable alerts, a runbook, a smoke test, repair
+    paths, state that survives a restart, speed measured deployed), anything missing
+    becoming a card or a testing step; the watch window, the release record and the
+    announcement. Standards: refactors and cleanup aren't released with a feature someone is
+    waiting for; a release is checked in production before it's announced.
 32. **`report`.** Numbers (time by category and tag, cycle time, estimate vs. actual,
     card time by work type, date moves and their notice, the ones not agreed and silent
     cards when those standards are on, meeting load against focus time) or a written summary from the
@@ -248,7 +264,9 @@ PR.
   settings list the other one first; the skeleton documents that or the message says it.
 - **How the team works.** Its card statuses with their gates, its own kinds of card and of
   day, its calendar (holidays, freezes, days for other projects), its channels, and its
-  working agreement as standards.
+  working agreement as standards, with the ones worklog ships that the team follows turned
+  on.
+- **Reviews and standups.** Where the team asks for them and answers, and its bots' posts.
 - **Deploys.** The team's deploy steps and launch checklist, and when a change needs its
   resources checked first.
 - **Change tickets.** Drafted from what will ship; filed, updated and closed only when asked;
