@@ -108,8 +108,9 @@ Principles:
   - old and new formats never mix, and the folder a file is in says its version.
 
   Every release relies on this rule, so it was there from the start.
-- A new field that can be left out needs no new version: a version that doesn't know it
-  leaves it out. One that changes what's already there means a new version.
+- A card's event can gain a field that can be left out without a new version: an older one
+  skips it, and never saves that line again. Anything that changes what's already there, or
+  that an older version would lose on saving, means a new version.
 - A migration runs by itself, in the background, when a kind is in an older format or
   anything is waiting in `migrate/`. It holds the lock syncs use, so only one session runs
   it and no sync commits it halfway:
