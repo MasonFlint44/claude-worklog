@@ -25,7 +25,7 @@ worklog card left CARD HOURS  the hours left
 worklog card plan CARD [--start DATE] [--due DATE] [--deploy DATE] [--step "DATE WHAT"]...
                               what's planned; --due is a date not agreed yet, --step replaces
                               every step, and `none` clears any of them
-worklog card note CARD TEXT   what's true of it now, in a line
+worklog card note CARD TEXT   what's true of it now, in a line; `none` clears it
 worklog card close CARD [--dropped]
 worklog card reopen CARD      needs --why
 worklog card undo CARD N      take back event N, recorded by mistake; needs --why

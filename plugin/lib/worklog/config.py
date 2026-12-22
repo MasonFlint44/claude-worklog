@@ -19,7 +19,6 @@ standard has. Two braces, {{name}}, stay as they are with one pair removed.
 
 from __future__ import annotations
 
-import math
 import os
 import re
 import tomllib
@@ -267,7 +266,7 @@ def fits(value: Any, kind: type) -> bool:
     if kind is list:
         return isinstance(value, list) and all(isinstance(item, str) for item in value)
     if kind is float:  # a whole number is one too
-        return type(value) in (int, float) and math.isfinite(value)
+        return type(value) in (int, float) and abs(value) < 1e15  # and so not nan
     return type(value) is kind
 
 

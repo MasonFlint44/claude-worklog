@@ -11,7 +11,6 @@ number, and both stay in the file.
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -35,7 +34,7 @@ REQUIRED: dict[str, dict[str, type]] = {
     "estimate": {"hours": float},
     "left": {"hours": float},
     "plan": {},
-    "note": {"text": str},
+    "note": {},
     "close": {},
     "reopen": {"why": str},
     "undo": {"event": int, "why": str},
@@ -46,6 +45,7 @@ OPTIONAL: dict[str, dict[str, type]] = {
     "pause": {"told": date, "agreed": bool},
     "due": {"date": date, "told": date, "agreed": bool},  # no date: it isn't known yet
     "estimate": {"draft": list, "left": float},
+    "note": {"text": str},  # without one, it's cleared
     "plan": {"start": date, "due": date, "deploy": date, "steps": list},
     "close": {"dropped": bool},
 }
@@ -106,6 +106,7 @@ class Card:
     reopened: list[tuple[date, date]] = field(default_factory=list)  # when closed, and when back
     stops: list[Stop] = field(default_factory=list)
     due: date | None = None
+    due_set: date | None = None  # the day it was
     undated: bool = False  # its date was cleared, and the new one isn't known
     moves: list[Move] = field(default_factory=list)
     estimates: list[tuple[date, float]] = field(default_factory=list)
@@ -134,10 +135,14 @@ def read(root: Path, card_id: str, problems: list[str]) -> Card | None:
 
 
 def card_in(path: Path, card_id: str, problems: list[str]) -> Card | None:
+    unread: list[str] = []
+    events = events_in(path, unread)
+    problems += unread
     try:
-        return replay(card_id, events_in(path, problems))
+        return replay(card_id, events)
     except CardError as error:
-        problems.append(f"{path}: {error}")
+        if not unread:  # or that's why
+            problems.append(f"{path}: {error}")
         return None
 
 
@@ -164,21 +169,23 @@ def find(root: Path, card_id: str, problems: list[str]) -> tuple[Path, str]:
     if not CARD_ID.fullmatch(card_id):
         raise CardError(f"{card_id!r} isn't a card's id, such as EX-12")
     folder = data.folder(root, "cards")
-    for name in sorted(files.names(folder, problems)):
-        if name.casefold() == f"{card_id}.jsonl".casefold():
-            card_id = name[: -len(".jsonl")]
+    there = files.names(folder, problems)
+    if f"{card_id}.jsonl" not in there:
+        for name in sorted(there):
+            if name.casefold() == f"{card_id}.jsonl".casefold():
+                card_id = name[: -len(".jsonl")]
+                break
     return folder / f"{card_id}.jsonl", card_id
 
 
 def event_in(row: dict[str, Any]) -> Event:
-    """A saved event. Raises when a field is missing or isn't what it should be."""
-    about = {
-        name: value for name, value in row.items() if name not in ("time", "number", "what", "on")
-    }
+    """A saved event. Raises when a field is missing or isn't what it should be. One that this
+    version doesn't know is left out, so a later version can add some."""
     what = row["what"]
     if type(row["number"]) is not int or what not in REQUIRED:
         raise TypeError
-    kinds = {**REQUIRED[what], **OPTIONAL.get(what, {})}
+    kinds = {**REQUIRED[what], **OPTIONAL.get(what, {}), "why": str}
+    about = {name: value for name, value in row.items() if name in kinds}
     for name, value in about.items():
         if kinds.get(name) is date and value is not None:
             about[name] = date.fromisoformat(value)
@@ -247,20 +254,32 @@ def check(what: str, about: dict[str, Any]) -> None:
                 raise CardError(f"{name} has to be hours, such as 6 or 2.5")
         elif type(value) is not kinds[name]:
             raise CardError(f"{name} can't be {value!r}")
-        elif kinds[name] is str and not value.strip():
-            raise CardError(f"{name} can't be empty")
+        elif kinds[name] is str:
+            check_text(name, value)
     draft = about.get("draft")
     if draft is not None and not (len(draft) == 3 and all(map(hours, draft))):
         raise CardError("a draft is three numbers of hours: low, likely and high")
     if draft and sorted(draft) != draft:
         raise CardError("a draft goes from low to high")
     for step in about.get("steps", []):
-        if type(step[1]) is not str or not step[1].strip():
-            raise CardError("a step is a date and what's done by then")
+        check_text("a step", step[1])
+
+
+def check_text(name: str, value: Any) -> None:
+    """Raise unless it's a line of text that can be printed: one that can't would break every
+    command that shows the card, and its history always will."""
+    if type(value) is not str or not value.strip():
+        raise CardError(f"{name} can't be empty")
+    if value.splitlines() != [value]:
+        raise CardError(f"{name} has to be one line")
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        raise CardError(f"{name} has characters that aren't text") from None
 
 
 def hours(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 10_000
+    return type(value) in (int, float) and 0 <= value <= 10_000  # and so not nan
 
 
 def replay(card_id: str, events: list[Event]) -> Card | None:
@@ -325,7 +344,7 @@ def edit(card: Card, event: Event) -> None:
 
 
 def start(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     if card.started:
         raise CardError(f"{card.id} was started on {card.started}")
     if card.stopped:
@@ -334,14 +353,14 @@ def start(card: Card, event: Event) -> None:
 
 
 def block(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     if card.stopped:
         raise CardError(f"{card.id} is already {card.state}")
     card.stops.append(Stop(event.on, event.why, paused=False))
 
 
 def pause(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     if not card.started:
         raise CardError(f"{card.id} hasn't started, so there's nothing to pause")
     if card.stopped and card.stopped.paused:
@@ -355,7 +374,7 @@ def pause(card: Card, event: Event) -> None:
 
 
 def resume(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     if not card.stopped:
         raise CardError(f"{card.id} isn't blocked or paused")
     end_stop(card, event.on)
@@ -367,7 +386,7 @@ def end_stop(card: Card, on: date) -> None:
 
 
 def due(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     new = event.about.get("date")
     if new and new < event.on:
         raise CardError(f"{new} is before {event.on}, the day it was set")
@@ -379,26 +398,32 @@ def due(card: Card, event: Event) -> None:
         move(card, event, new)
     elif not new:
         raise CardError(f"{card.id} has no due date to clear")
+    elif card.undated:  # this is where that move ends
+        if "told" in event.about:
+            raise CardError("the notice counts from when the date was cleared, so no `told`")
+        last = card.moves.pop()
+        if new != last.old:  # or it's back to the same date, so nothing moved
+            why = "; then ".join(filter(None, (last.why, event.why)))
+            agreed = last.agreed or event.about.get("agreed", False)
+            card.moves.append(replace(last, new=new, why=why, agreed=agreed))
+        card.undated = False
     elif event.about.keys() & {"told", "agreed"}:
         raise CardError(NOT_A_MOVE)
-    elif card.undated:  # this is where that move ends
-        if new == card.moves[-1].old:
-            card.moves.pop()  # back to the same date, so nothing moved
-        else:
-            card.moves[-1] = replace(card.moves[-1], new=new)
-        card.undated = False
-    card.due = new
-    card.plan.pop("due", None)  # the proposal is settled
+    card.due, card.due_set = new, event.on
+    if new:
+        card.plan.pop("due", None)  # the proposal is settled
 
 
 def move(card: Card, event: Event, new: date | None) -> None:
     told, agreed = event.about.get("told", event.on), event.about.get("agreed", False)
+    if told < card.due_set:
+        raise CardError(f"{told} is before that due date was set, on {card.due_set}")
     card.moves.append(Move(event.on, told, card.due, new, event.why, agreed))
     card.due, card.undated = new, new is None
 
 
 def estimate(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     if not event.about["hours"]:
         raise CardError("an estimate can't be 0 hours")
     if card.estimates:
@@ -413,12 +438,12 @@ def estimate(card: Card, event: Event) -> None:
 
 
 def left(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     card.left = (event.on, event.about["hours"])
 
 
 def plan(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     fields = {name: value for name, value in event.about.items() if name != "why"}
     if not fields:
         raise CardError("`plan` needs a start, a due date, a deploy day or steps")
@@ -428,11 +453,11 @@ def plan(card: Card, event: Event) -> None:
 
 
 def note(card: Card, event: Event) -> None:
-    card.note = event.about["text"]
+    card.note = event.about.get("text", "")
 
 
 def close(card: Card, event: Event) -> None:
-    still_open(card)
+    still_open(card, event)
     card.dropped = event.about.get("dropped", False)
     if card.dropped and not event.why:
         raise CardError("dropping a card needs a reason")
@@ -452,9 +477,12 @@ def reopen(card: Card, event: Event) -> None:
     card.due, card.undated = None, False  # the next date is a new agreement, not a move
 
 
-def still_open(card: Card) -> None:
+def still_open(card: Card, event: Event) -> None:
     if card.closed:
-        raise CardError(f"{card.id} was {card.state} on {card.closed}; reopen it first")
+        also = ""
+        if card.closed == event.on:  # a day's events go in the order they're recorded
+            also = ", or if this came before that, undo it and record both again"
+        raise CardError(f"{card.id} was {card.state} on {card.closed}; reopen it first{also}")
 
 
 APPLY = {

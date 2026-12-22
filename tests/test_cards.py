@@ -110,13 +110,31 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, ("close", 10, {"dropped": True})], "dropping a card needs a reason"),
         ([ADDED, ("block", 10)], "`block` needs a reason"),
         ([ADDED, ("block", 10, {"why": " "})], "why can't be empty"),
+        ([ADDED, ("block", 10, {"why": "a\nb"})], "why has to be one line"),
+        ([ADDED, ("edit", 10, {"title": "bad\udcff"})], "title has characters that aren't text"),
+        ([ADDED, ("plan", 10, {"steps": [(march(18), "\udcff")]})], "a step has characters"),
+        ([ADDED, ("estimate", 10, {"hours": 10**400})], "has to be hours"),
+        (
+            [
+                ADDED,
+                DUE,
+                ("due", 11, {"why": "x"}),
+                ("due", 12, {"date": march(20), "told": march(11)}),
+            ],
+            "counts from when the date was cleared",
+        ),
+        (
+            [ADDED, DUE, ("due", 12, {"date": march(20), "why": "x", "told": march(9)})],
+            "2026-03-09 is before that due date was set, on 2026-03-10",
+        ),
+        ([ADDED, ("close", 10), ("start", 10)], "if this came before that, undo it"),
         ([ADDED, ("edit", 10)], "needs a title or a kind"),
         ([ADDED, ("plan", 10, {"why": "x"})], "`plan` needs a start"),
         ([ADDED, ("start", 10, {"title": "x"})], "`start` has no title"),
         ([ADDED, ("start", 21)], "2026-03-21 hasn't come yet"),
         ([ADDED, ("due", 10, {"date": date(2126, 3, 18)})], "more than 5 years"),
         ([ADDED, ("plan", 10, {"steps": [(date(2126, 3, 18), "x")]})], "more than 5 years"),
-        ([ADDED, ("plan", 10, {"steps": [(march(18), " ")]})], "a step is a date and what"),
+        ([ADDED, ("plan", 10, {"steps": [(march(18), " ")]})], "a step can't be empty"),
         ([ADDED, ("due", 10, {"date": march(9)})], "is before 2026-03-10"),
         ([ADDED, ("due", 10)], "no due date to clear"),
         ([ADDED, DUE, DUE], "already due 2026-03-18"),
@@ -209,7 +227,7 @@ def test_a_cleared_date_and_the_next_one_are_one_move(root):
     card = happened(root, ("due", 12, {"why": "waiting to hear"}))
     assert (card.due, card.undated, card.moves[0].new) == (None, True, None)
     card = happened(root, ("due", 16, {"date": march(25)}))
-    assert (card.due, card.undated) == (march(25), False)
+    assert (card.due, card.undated, card.moves[0].agreed) == (march(25), False, False)
     assert [(move.on, move.old, move.new) for move in card.moves] == [
         (march(12), march(18), march(25))
     ]
@@ -269,7 +287,54 @@ def test_a_plan_changes_a_field_at_a_time(root):
     assert happened(root, ("close", 12)).plan == {}
 
 
+def test_the_new_date_can_be_agreed_when_its_known(root):
+    happened(root, ADDED, DUE, ("plan", 10, {"due": march(25)}))
+    card = happened(root, ("due", 11, {"why": "waiting to hear"}))
+    assert card.plan == {"due": march(25)}  # still only proposed
+    card = happened(
+        root, ("due", 16, {"date": march(25), "why": "they need a week", "agreed": True})
+    )
+    (move,) = card.moves
+    assert (move.agreed, move.why) == (True, "waiting to hear; then they need a week")
+    assert card.plan == {}
+
+
+def test_a_note_can_be_cleared(root, capsys):
+    happened(root, ADDED, ("note", 10, {"text": "x"}))
+    assert "- Note: y z" in run(capsys, "note", "EX-1", "y\nz")
+    assert "Note" not in str(run(capsys, "note", "EX-1", "none"))
+
+
 # ---- the files ----
+
+
+def test_a_field_from_a_later_version_is_left_out(root):
+    happened(root, ADDED)
+    path = root / "cards" / "EX-1.jsonl"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "parent": "EX-9"}) + "\n")
+    problems = []
+    assert cards.read(root, "EX-1", problems).title == "Export"
+    assert problems == []
+
+
+def test_when_the_first_line_is_damaged_only_that_is_said(root):
+    happened(root, ADDED, STARTED)
+    path = root / "cards" / "EX-1.jsonl"
+    path.write_text("{oops}\n" + path.read_text().splitlines()[1] + "\n")
+    problems = []
+    assert cards.read(root, "EX-1", problems) is None
+    assert len(problems) == 1
+    assert "couldn't read line 1" in problems[0]
+
+
+def test_an_exact_id_wins(root):
+    happened(root, ADDED)
+    folder = root / "cards"
+    text = (folder / "EX-1.jsonl").read_text().replace("Export", "Other")
+    (folder / "ex-1.jsonl").write_text(text)
+    if len(list(folder.iterdir())) == 2:  # not where letter case doesn't count
+        assert cards.read(root, "EX-1", []).title == "Export"
+        assert cards.read(root, "ex-1", []).title == "Other"
 
 
 def test_a_cards_id_is_as_first_written(root):
@@ -298,7 +363,6 @@ def test_an_id_has_to_be_able_to_name_a_file(root, card_id):
         {"date": None},
         {"told": None},
         {"why": 5},
-        {"extra": 1},
         {"what": "plan", "date": None, "steps": 5},
         {"what": "plan", "steps": [["2026-03-10"]]},
     ],
@@ -392,6 +456,8 @@ def test_the_command_tells_a_cards_story(root, capsys):
         (17, 17, "on time"),
         (17, 16, "1 working day early"),
         (13, 17, "2 working days late"),
+        (13, 14, "late, by days off only"),
+        (15, 13, "on time"),
         (None, 17, "it had no due date"),
     ],
 )
@@ -426,6 +492,7 @@ def test_reopened_paused_and_undated_cards_say_so(root, capsys):
     assert said[1].startswith("- Paused, started")
     assert "- Paused Thu 2026-03-19, and still is: outage" in said
     assert "- Its due date was Tue 2026-03-24; the new one isn't known." in said
+    assert run(capsys, "list")[2] == "| EX-1 | Export | paused | not known |  |"
     assert "from Tue 2026-03-24 with no new date yet, 3 working days' notice: outage" in str(said)
     said = run(capsys, "close", "EX-1", "--dropped", "--why", "no need")
     assert said[1] == "- Dropped Fri 2026-03-20."
@@ -437,6 +504,32 @@ def test_a_dropped_card_that_comes_back_says_so(root, capsys):
         root, ADDED, ("close", 10, {"dropped": True, "why": "x"}), ("reopen", 11, {"why": "y"})
     )
     assert run(capsys, "show", "EX-1")[1:3] == ["- Not started.", "- Reopened Wed 2026-03-11."]
+
+
+def test_days_closed_before_it_started_were_never_counted(root, capsys):
+    dropped = ("close", 9, {"dropped": True, "why": "x"})
+    happened(root, ADDED, dropped, ("reopen", 17, {"why": "y"}), ("start", 18))
+    assert run(capsys, "show", "EX-1")[1].endswith("Wed 2026-03-18: 3 working days so far.")
+
+
+@pytest.mark.parametrize(
+    ("closed", "back", "count"),
+    [
+        (10, 12, 8),  # closed the day it started
+        (11, 13, 8),  # back on a Friday
+        (11, 14, 7),  # and on a Saturday
+    ],
+)
+def test_the_days_it_was_closed_are_not_counted(root, capsys, closed, back, count):
+    happened(root, ADDED, STARTED, ("close", closed), ("reopen", back, {"why": "x"}))
+    assert f"{count} working days so far" in run(capsys, "show", "EX-1")[1]
+
+
+def test_a_start_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch):
+    happened(root, ADDED, ("start", 20))
+    earlier = datetime.fromisoformat("2026-03-19T23:00:00").astimezone()
+    monkeypatch.setattr(clock, "now", lambda: earlier)
+    assert run(capsys, "show", "EX-1")[1].endswith("1 working day so far.")
 
 
 def test_the_edges_of_what_is_allowed(root):
@@ -519,6 +612,7 @@ def test_the_list_is_by_due_date(root, capsys):
         (["estimate", "EX-1", "lots"], "'lots' isn't a number of hours"),
         (["estimate", "EX-1", "inf"], "has to be hours"),
         (["estimate", "EX-1", "3", "--draft", "1/2"], "three numbers"),
+        (["undo", "EX-1", "1" * 5000, "--why", "x"], "isn't an event's number"),
         (["undo", "EX-1", "last", "--why", "x"], "'last' isn't an event's number"),
         (["plan", "EX-1", "--step", "2026-03-23"], "isn't a step, such as"),
         (["plan", "EX-1", "--step", "soon PR"], "'soon' isn't a date"),
@@ -543,6 +637,8 @@ def test_what_cannot_be_recorded_is_said(root, capsys, args, problem):
         ["start", "EX-1", "--on"],
         ["start", "EX-1", "--on", "2026-03-10", "--on", "2026-03-11"],
         ["start", "EX-1", "--soon"],
+        ["pause", "EX-1", "--why", "--agreed"],
+        ["block", "EX-1", "--why", "--on", "2026-03-10"],
         ["close", "EX-1", "--dropped", "--dropped"],
     ],
 )
@@ -580,6 +676,8 @@ def test_a_number_setting(root):
     settings = config.load()
     assert settings.problems == []
     assert settings.settings["buffer"].value == 2
+    (root / "settings.toml").write_text(f"buffer = 1{'0' * 400}\n")
+    assert "buffer has to be a number" in config.load().problems[0]
     (root / "settings.toml").write_text("buffer = nan\ncard_hours = true\n")
     settings = config.load()
     assert [problem.partition(": ")[2] for problem in settings.problems] == [

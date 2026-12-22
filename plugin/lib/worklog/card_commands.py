@@ -83,8 +83,8 @@ def parse(args: list[str]) -> tuple[list[str], dict[str, Any]] | None:
             options[name] = True
         elif name in known - FLAGS and (name in REPEATED or name not in options):
             value = next(waiting, None)
-            if value is None:
-                return None
+            if value is None or (value[:2] == "--" and value[2:] in known | FLAGS):
+                return None  # its value was left out
             options[name] = [*options.get(name, []), value] if name in REPEATED else value
         else:
             return None
@@ -103,15 +103,17 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
         elif name == "draft":
             fields[name] = [number(part) for part in text.split("/")]
         elif name == "event":
-            if not text.isdecimal():
+            if not text.isdecimal() or len(text) > 9:
                 raise CardError(f"{text!r} isn't an event's number")
             fields[name] = int(text)
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
-        else:
-            fields[name] = text
+        else:  # text goes on one line; a flag is just on
+            fields[name] = " ".join(text.split()) if isinstance(text, str) else text
     if command == "due" and fields["date"] is None:
         del fields["date"]
+    if command == "note" and fields["text"] == "none":
+        del fields["text"]
     return fields
 
 
@@ -127,7 +129,7 @@ def a_step(text: str) -> tuple[date, str]:
     day, _, what = text.partition(" ")
     if not what.strip():
         raise CardError(f"{text!r} isn't a step, such as '2027-01-12 PR ready'")
-    return a_date(day), what.strip()
+    return a_date(day), " ".join(what.split())
 
 
 def warnings(config: Config, command: str, fields: dict[str, Any]) -> list[str]:
@@ -136,7 +138,10 @@ def warnings(config: Config, command: str, fields: dict[str, Any]) -> list[str]:
     return [
         f"{named[name]} on {shown(day)}, which isn't a working day."
         for name, day in fields.items()
-        if command in ("due", "plan") and name in named and day and not days.on(config, day).works
+        if command in ("due", "plan")
+        and name in named
+        and day
+        and not days.step(config, day, 0).works
     ]
 
 
@@ -183,10 +188,11 @@ def standing(config: Config, card: Card) -> str:
 def taken(config: Config, card: Card, end: date) -> str:
     """Working days from the start through that day, both included, without the ones between
     being closed and reopened."""
-    count = days.on(config, card.started).works + worked(config, card.started, end)
+    end = max(end, card.started)  # it can be tomorrow's, after a flight west
+    count = days.step(config, card.started, 0).works + worked(config, card.started, end)
     for closed, back in card.reopened:
-        if closed < back:
-            count -= worked(config, closed, back) - days.on(config, back).works
+        if card.started <= closed < back:
+            count -= worked(config, closed, back) - days.step(config, back, 0).works
     stopped = sum(
         worked(config, max(stop.start, card.started), stop.until or end)
         for stop in card.stops
@@ -211,8 +217,10 @@ def result(config: Config, card: Card) -> str:
         return "it had no due date"
     if finished == due:
         return "on time"
-    count = working_days(worked(config, *sorted((finished, due))))
-    return f"{count} {'early' if finished < due else 'late'}"
+    count = worked(config, *sorted((finished, due)))
+    if finished < due:
+        return f"{working_days(count)} early" if count else "on time"
+    return f"{working_days(count)} late" if count else "late, by days off only"
 
 
 def stops(config: Config, card: Card) -> list[str]:
@@ -286,7 +294,7 @@ def table(config: Config, found: list[Card], everything: bool) -> list[str]:
     chosen.sort(key=lambda card: (bool(card.closed), card.due or date.max, card.id))
     rows = [["Card", "Title", "State", "Due", "Next"], ["---"] * 5]
     for card in chosen:
-        due = shown(card.due) if card.due else ""
+        due = shown(card.due) if card.due else "not known" * card.undated
         if "due" in card.plan:
             due = f"{due}, proposed {shown(card.plan['due'])}".removeprefix(", ")
         following = [f"{shown(day)} {what}" for day, what in card.plan.get("steps", [])[:1]]
