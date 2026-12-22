@@ -106,8 +106,10 @@ happens outside this repository, and none of its data comes here.
     each); the 1:1 record.
 11. **Reference data and project notes.** People, and who to tell about date changes
     for each card or project; recurring meetings and their prep timing; channels for
-    each kind of post; the board query and the cached board read (its read time, a
-    fallback when the board is down, a re-read before quoting a card); project notes.
+    each kind of post; the board query and the cached board read (its read time, the card
+    changes recorded since added on reading, a fallback when the board is down, a re-read
+    before quoting a card; a status the workflow doesn't have is kept and named); project
+    notes.
 
 ## Phase 2: Recording
 
@@ -120,7 +122,8 @@ happens outside this repository, and none of its data comes here.
     and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
-    and plugin tool names. Fixtures are captured, cleaned hook payloads.
+    and plugin tool names, so the board read can show Claude's own card changes. Fixtures
+    are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
 15. **Session-start text and the logging skills.** Default, custom or off; in an ignored
@@ -208,8 +211,11 @@ happens outside this repository, and none of its data comes here.
     becoming a standard on a yes, a follow-up message for asks not reached, proposed for
     the user to decide on; attendance as a count.
 29. **`time-off`.** Sized by length: the out-of-office set, the checklist, hand-off notes.
-30. **`pr-review`.** Brought over from the author's PR review skill, made general;
-    uses the reviews-owed queue from PR 22; its drafts go in `drafts/` with the others.
+30. **`pr-review`, `create-pr` and the review check.** `pr-review` brought over from the
+    author's PR review skill, made general; it uses the reviews-owed queue from PR 22, and
+    its drafts go in `drafts/` with the others. `create-pr` and the standard that a PR is
+    reviewed before it opens, off by default, with the hook that enforces it, as in
+    `design.md`, Reviewed before a PR opens. Needs PRs 12 and 13.
 31. **`deploy-prep`, `deploy`.** Pre-flight questions; the four-part test plan (checks
     before filing, prod validation, the announcement gate, a rollback plan with a named
     trigger); deploy steps as a table, dated and shown in the plan and wrap; the launch

@@ -21,6 +21,9 @@ Principles:
   puts in front of Claude is small: a short logging text at session start, and skill
   descriptions. Exact work (dates, sums, checks) is done by scripts.
 - **Defaults, not rules.** Every limit, standard and table can be changed or turned off.
+- **Other systems are taken as they are.** Worklog's tables describe how the user works,
+  not what Jira or GitHub may say: a status, kind or other value it doesn't know is kept
+  and pointed out, never refused.
 
 ## The data folder
 
@@ -148,7 +151,9 @@ Three sources, each doing what it's best at:
   afterwards from the transcript's origin field, the one thing worklog reads there.
 - **The action hook** records what got done through Claude: commits, PRs opened and
   merged, reviews posted, card comments and moves, messages sent, deploys. The tool
-  names it matches are a table add-ons extend.
+  names it matches are a table add-ons extend. The board as worklog knows it is the last
+  read saved plus the card changes recorded since, so Claude's own changes show at once
+  and nothing rewrites the saved read.
 - **Claude's notes.** A short logging text, given at session start and again after
   compaction, asks Claude to add one line when something worth remembering happens:
   `worklog log <kind> "<text>"`, quietly, without mentioning it. The kinds: `start`
@@ -256,6 +261,9 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
   numbers, the skills and card statuses they apply to, and optionally a script check). A
   row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.
+- Standards reach Claude only in worklog's skills, and most work happens outside them. So
+  a standard the user needs kept everywhere has a check that a hook enforces. There's one
+  so far, off by default (see Reviewed before a PR opens).
 - Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
   per row. An add-on and the user write only what they change. The reason for a change is
   a comment, and git has its date.
@@ -279,6 +287,26 @@ guess types (YAML reads `12:40` as 760 and `no` as false).
 
 Setup shows the main settings with their defaults and asks, with an "accept all
 defaults" option.
+
+### Reviewed before a PR opens
+
+A written rule wasn't enough: Claude opened PRs without the review it was told to do. With
+this standard on, there's one way to open a PR, and it includes the review.
+
+- `create-pr` reviews the branch with `pr-review`, fixes what must be fixed, and opens the
+  PR. The review is recorded in the log, with the commit it covers, once nothing is left to
+  fix.
+- A hook stops any other way of opening one: `gh pr create`, or a connector's tool for it,
+  from the action hook's table. It also stops one whose commit isn't the reviewed one, or
+  that has changes not committed, which the review would have missed.
+- Only the user can skip the review, for one PR, by answering a prompt. In a session that
+  skips prompts, it's refused.
+- It's the one hook that blocks on purpose. When it can't tell, it refuses a command that
+  may open a PR and says the hook needs fixing; letting it through would bring back what it
+  stops. It isn't run in ignored folders, or before worklog is set up.
+- It stops forgetting, not working around it on purpose: a script can still open a PR.
+- The log shows which PRs were reviewed first and which weren't, so the weekly wrap and the
+  report can say whether the standard holds.
 
 ## Add-ons
 
