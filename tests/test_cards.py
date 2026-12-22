@@ -366,6 +366,18 @@ def test_a_late_move_can_leave_a_later_one_unanswered(root, capsys):
     assert "Nobody has said whether Wed 2026-03-25 was agreed" in said[-1]
 
 
+def test_undo_repairs_a_card_that_contradicts_itself(root, capsys):
+    happened(root, ADDED, STARTED, DUE, ("due", 11, {"date": march(20), "why": "x"}))
+    path = root / "cards" / "EX-1.jsonl"
+    again = json.loads(path.read_text().splitlines()[1]) | {"number": 5}
+    path.write_text(path.read_text() + json.dumps(again) + "\n")
+    turn_on_agreeing(root)
+    assert "was started" in refused(capsys, "note", "EX-1", "x")
+    said = run(capsys, "undo", "EX-1", "5", "--why", "twice")
+    assert "Nobody has said" not in str(said)
+    assert cards.read(root, "EX-1", []).started == march(10)
+
+
 def test_moves_from_before_the_standard_was_on_are_left_alone(root, capsys):
     happened(root, ADDED, STARTED, DUE, ("due", 11, {"date": march(20), "why": "x"}))
     turn_on_agreeing(root)

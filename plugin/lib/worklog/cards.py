@@ -242,7 +242,10 @@ def record(
                     " --agreed or --not-agreed"
                 )
         if after and ask_agreed:
-            before = replay(card_id, events) if events else None
+            try:
+                before = replay(card_id, events) if events else None
+            except CardError:  # this repaired it, so there's nothing to compare with
+                before = after
             had = {move.event for move in unanswered(before)}
             after.left_unanswered = [m for m in unanswered(after) if m.event not in had]
         files.append_lines(path, [row_of(event)])
