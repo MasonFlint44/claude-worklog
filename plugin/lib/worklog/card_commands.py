@@ -11,6 +11,7 @@ from worklog.cards import Card, CardError, Move
 from worklog.config import Config
 from worklog.dates import a_date, shown
 
+THE_USER = {cards.USER, "the user", "me", "i", "myself", "you"}  # any of these is them
 FLAGS = {"all", "agreed", "not-agreed", "dropped"}
 REPEATED = {"step"}
 # Each command's arguments after the card, and its options besides --on and --why.
@@ -119,7 +120,7 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
             fields["agreed"] = False
         elif name == "by":
             who = " ".join(text.split())
-            fields[name] = cards.ME if who.lower() in {cards.ME, "i", "myself", "you"} else who
+            fields[name] = cards.USER if who.lower() in THE_USER else who
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
@@ -267,14 +268,14 @@ def moved(config: Config, move: Move) -> str:
         notice = f"{working_days(worked(config, move.told, move.old))}' notice"
         notice = notice.replace("day' ", "day's ")
     how = f", after a pause by {person(move.paused_by)}" if move.paused_by else ""
-    theirs = move.paused_by not in ("", cards.ME)  # and so agreed, which goes without saying
+    theirs = move.paused_by not in ("", cards.USER)  # and so agreed, which goes without saying
     if asks_agreed(config) and move.agreed is not None and not (theirs and move.agreed):
         how += ", agreed" if move.agreed else ", not agreed"
     return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{how}: {move.why}"
 
 
 def person(name: str) -> str:
-    return "you" if name == cards.ME else name
+    return "you" if name == cards.USER else name
 
 
 def asks_agreed(config: Config) -> bool:

@@ -50,7 +50,7 @@ OPTIONAL: dict[str, dict[str, type]] = {
     "plan": {"start": date, "due": date, "deploy": date, "steps": list},
     "close": {"dropped": bool},
 }
-ME = "me"  # who decided a pause, when it was the user
+USER = "user"  # who decided a pause, when it was them
 NEEDS = {"why": "a reason", "by": "who decided it"}
 CLEARABLE = {"start", "due", "deploy"}  # a plan's dates, which None clears
 
@@ -468,7 +468,7 @@ def move(card: Card, event: Event, new: date | None, paused_by: str = "") -> Non
 
 def agreed_by(paused_by: str) -> bool | None:
     """Someone else's pause is their delay to decide, so they've agreed to it."""
-    return None if paused_by in ("", ME) else True
+    return None if paused_by in ("", USER) else True
 
 
 def estimate(card: Card, event: Event) -> None:

@@ -17,7 +17,7 @@ worklog card start CARD
 worklog card block CARD       something's in the way; needs --why
 worklog card pause CARD --by WHO
                               set aside for now, which clears its due date; WHO decided it
-                              (`me` for the user); needs --why
+                              (`user` for the user); needs --why
 worklog card resume CARD      after either
 worklog card due CARD DATE    or `none`, when a new date isn't known yet; a change needs --why
     --agreed, --not-agreed    with due and a new date: whether whoever is owed it agreed

@@ -155,7 +155,7 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ),
         ([ADDED, STARTED, ("pause", 10, {"why": "x"})], "`pause` needs who decided it"),
         (
-            [ADDED, STARTED, ("pause", 10, {"by": "me", "why": "x", "told": march(10)})],
+            [ADDED, STARTED, ("pause", 10, {"by": "user", "why": "x", "told": march(10)})],
             "only a due date that moves takes `told`",
         ),
         ([ADDED, DUE, ("due", 11, {"why": "x", "agreed": True})], "once the new date is known"),
@@ -288,7 +288,9 @@ def test_a_new_date_can_be_not_agreed_after_someone_elses_pause(root, capsys):
 def test_after_the_users_own_pause_it_has_to_be_said(root, capsys):
     turn_on_agreeing(root)
     happened(root, ADDED, STARTED, DUE)
-    run(capsys, "pause", "EX-1", "--by", "Me", "--why", "another card first", "--on", "2026-03-11")
+    run(
+        capsys, "pause", "EX-1", "--by", "User", "--why", "another card first", "--on", "2026-03-11"
+    )
     before = (root / "cards" / "EX-1.jsonl").read_bytes()
     problem = refused(capsys, "due", "EX-1", "2026-03-25")
     assert "was 2026-03-25 agreed with whoever is owed it? Ask the user" in problem
@@ -326,9 +328,9 @@ def test_a_cleared_date_is_asked_about_once_the_new_one_is_known(root, capsys):
     ("before", "by", "asked"),
     [
         (("due", 11, {"why": "wait"}), "Sam", False),
-        (("due", 11, {"why": "wait"}), "me", True),
-        (("pause", 11, {"by": "me", "why": "wait"}), "Sam", False),
-        (("pause", 11, {"by": "Sam", "why": "wait"}), "me", True),
+        (("due", 11, {"why": "wait"}), "user", True),
+        (("pause", 11, {"by": "user", "why": "wait"}), "Sam", False),
+        (("pause", 11, {"by": "Sam", "why": "wait"}), "user", True),
     ],
 )
 def test_the_last_pause_decides_whose_delay_it_is(root, capsys, before, by, asked):
@@ -354,7 +356,7 @@ def test_correcting_who_paused_it_says_what_is_unanswered(root, capsys):
         " record it again with --on 2026-03-12."
     )
     assert run(capsys, "undo", "EX-1", "4", "--why", "it was me")[-1] == missing
-    again = ("pause", "EX-1", "--by", "me", "--why", "x", "--on", "2026-03-11")
+    again = ("pause", "EX-1", "--by", "user", "--why", "x", "--on", "2026-03-11")
     assert missing not in run(capsys, *again)  # it's been said
 
 
@@ -394,10 +396,11 @@ def test_people_can_hear_of_a_pause_later(root):
     assert happened(root, ADDED, STARTED, DUE, ("pause", 11, about)).moves[0].told == march(13)
 
 
-@pytest.mark.parametrize("name", ["me", "ME", "I", "myself", "you"])
+@pytest.mark.parametrize("name", ["user", "User", "the user", "me", "I", "myself", "you"])
 def test_the_users_own_pause_by_any_name(root, capsys, name):
     happened(root, ADDED, STARTED)
     assert "by you: x" in str(run(capsys, "pause", "EX-1", "--by", name, "--why", "x"))
+    assert cards.read(root, "EX-1", []).stops[0].by == "user"
 
 
 def test_the_same_date_again_and_a_first_one_are_not_asked_about(root, capsys):
@@ -405,7 +408,7 @@ def test_the_same_date_again_and_a_first_one_are_not_asked_about(root, capsys):
     run(capsys, "add", "EX-1", "Export")
     run(capsys, "start", "EX-1")
     run(capsys, "due", "EX-1", "2026-03-25")
-    run(capsys, "pause", "EX-1", "--by", "me", "--why", "x")
+    run(capsys, "pause", "EX-1", "--by", "user", "--why", "x")
     run(capsys, "due", "EX-1", "2026-03-25")
     assert cards.read(root, "EX-1", []).moves == []
 
@@ -704,7 +707,7 @@ def test_a_start_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch):
     assert run(capsys, "show", "EX-1")[1].endswith("1 working day so far.")
 
 
-@pytest.mark.parametrize(("what", "about"), [("block", {}), ("pause", {"by": "me"})])
+@pytest.mark.parametrize(("what", "about"), [("block", {}), ("pause", {"by": "user"})])
 def test_a_stop_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch, what, about):
     happened(root, ADDED, STARTED, (what, 20, {"why": "x", **about}))
     earlier = datetime.fromisoformat("2026-03-19T23:00:00").astimezone()
@@ -828,7 +831,7 @@ def test_what_cannot_be_recorded_is_said(root, capsys, args, problem):
         ["add", "EX-1"],
         ["start", "EX-1", "now"],
         ["start", "EX-1", "--agreed"],
-        ["pause", "EX-1", "--by", "me", "--agreed", "--why", "x"],
+        ["pause", "EX-1", "--by", "user", "--agreed", "--why", "x"],
         ["due", "EX-1", "2026-03-24", "--agreed", "--not-agreed"],
         ["start", "EX-1", "--on"],
         ["start", "EX-1", "--on", "2026-03-10", "--on", "2026-03-11"],
