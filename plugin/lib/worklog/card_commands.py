@@ -30,6 +30,7 @@ COMMANDS: dict[str, tuple[list[str], set[str]]] = {
     "reopen": ([], set()),
     "undo": (["event"], set()),
 }
+CLEARS = {"due": "date", "note": "text"}  # without it, the event clears what was there
 DATES = {"date", "told", "start", "due", "deploy", "on"}
 
 
@@ -188,7 +189,8 @@ def standing(config: Config, card: Card) -> str:
 def taken(config: Config, card: Card, end: date) -> str:
     """Working days from the start through that day, both included, without the ones between
     being closed and reopened."""
-    end = max(end, card.started)  # it can be tomorrow's, after a flight west
+    # After a flight west, what was just recorded can be tomorrow's.
+    end = max(end, card.started, *(stop.start for stop in card.stops))
     count = days.step(config, card.started, 0).works + worked(config, card.started, end)
     for closed, back in card.reopened:
         if card.started <= closed < back:
@@ -263,6 +265,8 @@ def history(card: Card) -> list[str]:
     lines = []
     for event in card.events:
         parts = [said(name, value) for name, value in event.about.items() if name != "why"]
+        if CLEARS.get(event.what, "") not in {"", *event.about}:
+            parts.append("cleared")
         text = f"{event.number}. {shown(event.on)} {event.what}"
         text += "".join(f", {part}" for part in parts if part)
         text += f": {event.why}" if event.why else ""
@@ -294,7 +298,7 @@ def table(config: Config, found: list[Card], everything: bool) -> list[str]:
     chosen.sort(key=lambda card: (bool(card.closed), card.due or date.max, card.id))
     rows = [["Card", "Title", "State", "Due", "Next"], ["---"] * 5]
     for card in chosen:
-        due = shown(card.due) if card.due else "not known" * card.undated
+        due = shown(card.due) if card.due else "not known" * (card.undated and not card.closed)
         if "due" in card.plan:
             due = f"{due}, proposed {shown(card.plan['due'])}".removeprefix(", ")
         following = [f"{shown(day)} {what}" for day, what in card.plan.get("steps", [])[:1]]

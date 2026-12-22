@@ -12,6 +12,7 @@ number, and both stay in the file.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -272,6 +273,8 @@ def check_text(name: str, value: Any) -> None:
         raise CardError(f"{name} can't be empty")
     if value.splitlines() != [value]:
         raise CardError(f"{name} has to be one line")
+    if any(unicodedata.category(character) == "Cc" for character in value):
+        raise CardError(f"{name} has control characters")
     try:
         value.encode()
     except UnicodeEncodeError:

@@ -111,6 +111,7 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, ("block", 10)], "`block` needs a reason"),
         ([ADDED, ("block", 10, {"why": " "})], "why can't be empty"),
         ([ADDED, ("block", 10, {"why": "a\nb"})], "why has to be one line"),
+        ([ADDED, ("edit", 10, {"title": "a\x1b[31mb"})], "title has control characters"),
         ([ADDED, ("edit", 10, {"title": "bad\udcff"})], "title has characters that aren't text"),
         ([ADDED, ("plan", 10, {"steps": [(march(18), "\udcff")]})], "a step has characters"),
         ([ADDED, ("estimate", 10, {"hours": 10**400})], "has to be hours"),
@@ -530,6 +531,28 @@ def test_a_start_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch):
     earlier = datetime.fromisoformat("2026-03-19T23:00:00").astimezone()
     monkeypatch.setattr(clock, "now", lambda: earlier)
     assert run(capsys, "show", "EX-1")[1].endswith("1 working day so far.")
+
+
+@pytest.mark.parametrize("what", ["block", "pause"])
+def test_a_stop_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch, what):
+    happened(root, ADDED, STARTED, (what, 20, {"why": "x"}))
+    earlier = datetime.fromisoformat("2026-03-19T23:00:00").astimezone()
+    monkeypatch.setattr(clock, "now", lambda: earlier)
+    assert run(capsys, "show", "EX-1")[1].endswith("9 working days so far.")
+
+
+def test_what_was_cleared_is_said(root, capsys):
+    happened(root, ADDED, DUE, ("due", 11, {"why": "x"}), ("note", 11, {"text": "y"}))
+    happened(root, ("note", 12), ("start", 12), ("close", 13))
+    said = [line.partition(" (")[0] for line in run(capsys, "show", "EX-1")[-6:]]
+    assert said[1:] == [
+        "3. Wed 2026-03-11 due, cleared: x",
+        "4. Wed 2026-03-11 note, text y",
+        "5. Thu 2026-03-12 note, cleared",
+        "6. Thu 2026-03-12 start",
+        "7. Fri 2026-03-13 close",
+    ]
+    assert run(capsys, "list", "--all")[2] == "| EX-1 | Export | closed |  |  |"
 
 
 def test_the_edges_of_what_is_allowed(root):
