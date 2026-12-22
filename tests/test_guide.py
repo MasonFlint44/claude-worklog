@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from worklog import cli, config, guide, paths
+from worklog import cli, clock, config, guide, paths
 from worklog.data import create
 
 PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
@@ -37,8 +37,19 @@ def test_the_ground_rules_come_with_the_time_they_loaded(data):
     before = datetime.now().replace(second=0, microsecond=0)
     text = guide.text("daily-plan")
     assert text.startswith("# Ground rules")
-    stamp = re.search(r"Loaded \w+day (\d{4}-\d\d-\d\d \d\d:\d\d) [+-]\d{4}\.$", text)
+    stamp = re.search(r"\nLoaded \w+day (\d{4}-\d\d-\d\d \d\d:\d\d) [+-]\d{4}\.", text)
     assert before <= datetime.strptime(stamp[1], "%Y-%m-%d %H:%M") <= datetime.now()
+
+
+@pytest.mark.parametrize(
+    ("time", "counts"), [("23:59", False), ("00:40", True), ("03:59", True), ("04:00", False)]
+)
+def test_after_midnight_the_log_is_still_on_the_day_before(data, monkeypatch, time, counts):
+    monkeypatch.setattr(clock, "now", lambda: datetime.fromisoformat(f"2026-03-10T{time}-05:00"))
+    loaded = guide.text("daily-wrap").splitlines()[-1]
+    assert loaded.startswith(f"Loaded Tuesday 2026-03-10 {time} -0500.")
+    still = " In the log, plan and wrap, it's still Monday 2026-03-09 until 04:00."
+    assert loaded.endswith("0500." + still * counts)
 
 
 def test_the_ground_rules_stay_short():

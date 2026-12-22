@@ -9,9 +9,19 @@ description = "Add-ons to use, as plugin@marketplace. Only the user can set this
 
 [day_starts]
 type = "time"
-default = "06:00"
+default = "04:00"
 before = "12:00"
-description = "When a workday starts. Work before this belongs to the day before."
+description = "When a new day starts in the log, the plan and the wrap. Work before this counts toward the day before."
+
+[lunch_starts]
+type = "time"
+default = "12:00"
+description = "When lunch usually starts."
+
+[lunch_ends]
+type = "time"
+default = "13:00"
+description = "When lunch usually ends."
 
 [sync_minutes]
 type = "int"

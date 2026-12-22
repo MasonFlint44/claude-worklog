@@ -82,13 +82,12 @@ happens outside this repository, and none of its data comes here.
    remote; a failure that lasts a day said at session start. Pushing is only on request
    (`--push`) until PR 17's check is there. One machine writes; bringing in what another
    pushed can come later, as a PR of its own.
-7. **Calendar, day types and date math.** Holidays, time off, hack days, blocked and
-   caution periods, and key dates, as one table; day types (the day's end, opening and
-   closing routines, an early finish; hack, deploy and partial-absence days);
-   working-day math, including time-boxed dates; the workday printed on the "Loaded" line
-   of `worklog guide`, since after midnight `date` gives the next day. Settings: working
-   days; when work starts and ends, for every day or one weekday (an early Monday); lunch.
-   One date can end early too. An add-on can set a team's defaults.
+7. **Calendar and date math.** As in `design.md`, Days and dates: the user's week, with each
+   day's hours; the calendar, with holidays, time off, freezes, caution periods and key
+   dates; kinds of day; lunch; `worklog dates`; the day the log is on, on the "Loaded"
+   line, after midnight. How a day opens and closes comes with `daily-plan` and
+   `daily-wrap`, deploy days with the cards' plans, and the date an investigation is due
+   with `card-plan`.
 
 ## Phase 1: Stores
 
@@ -102,12 +101,15 @@ happens outside this repository, and none of its data comes here.
    each, repeating ones included; a draft not yet posted is one too); wait types with
    their nudge timing; the sweep, ending with nothing past due.
 10. **Records.** Decisions (one current line each, optional expiry); lessons, with a
-    "general" flag; the evidence log (Shipped, Quality, Dates, Helping others,
-    Initiative, Feedback, Misses; one line and a link each); the 1:1 record.
+    "general" flag; the track record, of what the user's work amounted to (Shipped,
+    Quality, Dates, Helping others, Initiative, Feedback, Misses; one line and a link
+    each); the 1:1 record.
 11. **Reference data and project notes.** People, and who to tell about date changes
     for each card or project; recurring meetings and their prep timing; channels for
-    each kind of post; the board query and the cached board read (its read time, a
-    fallback when the board is down, a re-read before quoting a card); project notes.
+    each kind of post; the board query and the cached board read (its read time, the card
+    changes recorded since added on reading, a fallback when the board is down, a re-read
+    before quoting a card; a status the workflow doesn't have is kept and named); project
+    notes.
 
 ## Phase 2: Recording
 
@@ -120,7 +122,8 @@ happens outside this repository, and none of its data comes here.
     and a timing test.
 13. **Action hook.** Commits, PRs opened and merged, reviews posted, card comments and
     moves, messages sent, deploys, from a table add-ons extend, covering both connector
-    and plugin tool names. Fixtures are captured, cleaned hook payloads.
+    and plugin tool names, so the board read can show Claude's own card changes. Fixtures
+    are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
 15. **Session-start text and the logging skills.** Default, custom or off; in an ignored
@@ -132,7 +135,7 @@ happens outside this repository, and none of its data comes here.
 16. **Time and the day ledger.** Entries into tasks and time by the rules in
     `design.md`; scheduled prompts found from the transcript afterwards; `worklog time
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
-    untracked, tag totals, after-hours, focus planned and done (how long without a switch
+    untracked, tag totals, off-hours, focus planned and done (how long without a switch
     counts as focus is a setting, an hour by default), time on what was planned at the time,
     a `reconstructed` flag and a short note. The idle limits are settings.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
@@ -165,8 +168,8 @@ happens outside this repository, and none of its data comes here.
 
 22. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an
     offer to record a missed 1:1 debrief); the calendar under the privacy rule; the
-    schedule (timed items, clashes, the focus block; the hold and the stretch list as
-    settings); the board read compared with the ledger; the WIP limit and silent cards
+    schedule (timed items, clashes, what the day opens and closes with, the focus block;
+    the hold and the stretch list as settings); the board read compared with the ledger; the WIP limit and silent cards
     when those standards are on; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
     meeting prep due. The command that saves a plan refuses an unknown category or a blank
@@ -175,25 +178,25 @@ happens outside this repository, and none of its data comes here.
     line, and questions about gaps and sessions with time but no notes; the checkpoint (do the hours left, at
     today's pace plus waits, still fit before the due date? If not, hold or move);
     reviews given, including ones submitted by hand on GitHub, and reviews still owed;
-    decisions, waits and evidence filed, a decision replacing the one it overrides; card
+    decisions, waits and track-record lines filed, a decision replacing the one it overrides; card
     comment drafts; the ledgers; deploy steps and key dates due; Done and Tomorrow;
-    tomorrow's prep and time off chained in; the close check; the after-hours addendum.
+    tomorrow's prep and time off chained in; the close check; the off-hours addendum.
     Something already shared is corrected with a dated addendum, so nobody's copy
     changes silently.
 24. **`daily-standup`.** The line rules; posted only when asked. Corrections to
     something already shared are dated addendums.
 25. **`weekly-wrap`.** Shipped against due; dates moved with their notice; blockers and
     when they were raised; Claude's draft estimates against agreed hours; where card
-    time went; the decisions review; key dates; the evidence log, checked per closed
+    time went; the decisions review; key dates; the track record, checked per closed
     card; old drafts, and whether to delete them (how old is a setting, 14 days by
     default). Corrections to something already shared are dated addendums.
 
 ## Phase 5: Cards and the rest
 
 26. **`card-plan`.** Card kind; Claude's draft estimate (low, likely, high from past
-    card time) for the user to correct; pieces of about 5 days (a setting); investigation cards
-    (time-boxed, no buffer, findings become cards); tracking cards; no estimate when the
-    start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
+    card time) for the user to correct; pieces of about 5 days (a setting); investigation
+    cards (time-boxed, due the working day after the time runs out, no buffer, findings
+    become cards); tracking cards; no estimate when the start is more than 5 working days out (a setting); buffer and pace; the due date and the deploy
     night (a setting caps evening deploys a week, off by default); one checkpoint;
     checklist rows by kind; the card's working plan; project notes read and written
     back; re-planning with the notice for a moved date.
@@ -208,8 +211,11 @@ happens outside this repository, and none of its data comes here.
     becoming a standard on a yes, a follow-up message for asks not reached, proposed for
     the user to decide on; attendance as a count.
 29. **`time-off`.** Sized by length: the out-of-office set, the checklist, hand-off notes.
-30. **`pr-review`.** Brought over from the author's PR review skill, made general;
-    uses the reviews-owed queue from PR 22; its drafts go in `drafts/` with the others.
+30. **`pr-review`, `create-pr` and the review check.** `pr-review` brought over from the
+    author's PR review skill, made general; it uses the reviews-owed queue from PR 22, and
+    its drafts go in `drafts/` with the others. `create-pr` and the standard that a PR is
+    reviewed before it opens, off by default, with the hook that enforces it, as in
+    `design.md`, Reviewed before a PR opens. Needs PRs 12 and 13.
 31. **`deploy-prep`, `deploy`.** Pre-flight questions; the four-part test plan (checks
     before filing, prod validation, the announcement gate, a rollback plan with a named
     trigger); deploy steps as a table, dated and shown in the plan and wrap; the launch
@@ -220,7 +226,7 @@ happens outside this repository, and none of its data comes here.
 32. **`report`.** Numbers (time by category and tag, cycle time, estimate vs. actual,
     card time by work type, date moves and their notice, silent cards when that
     standard is on, meeting load against focus time) or a written summary from the
-    evidence log.
+    track record.
 33. **Tagged releases in `claude-toolbox`** (that repo). `pin.sh` accepts
     `<name>--v<version>` tags.
 34. **Release 0.1.0.** README with install, setup and uninstall; tag `worklog--v0.1.0`;

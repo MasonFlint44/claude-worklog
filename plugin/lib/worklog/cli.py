@@ -3,6 +3,12 @@
 worklog version               the plugin's version
 worklog where                 the data folder, or why there's none
 worklog plan [DAY]            the day's plan (YYYY-MM-DD; today without it) and what changed
+worklog dates [on DATE]       whether it's a working day, its hours and what it rules out
+worklog dates add DATE N      the Nth working day after DATE, or before it with -N
+worklog dates count FROM TO   the working days after FROM, through TO
+    --cards                   with add and count: only days with card work
+worklog dates release [DATE]  the first day from DATE (today without it) to release on
+    --risky                   for a change that isn't low-risk
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -25,7 +31,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from worklog import addons, clock, config, data, guide, paths, plans, recording, sync
+from worklog import addons, clock, config, data, dates, days, guide, paths, plans, recording, sync
 
 # Hooks' text is capped at 10,000 characters, past which Claude sees only a short preview
 # and a file path. Worklog runs in every session, so its own budget is far smaller.
@@ -204,6 +210,26 @@ def said(change: plans.Change) -> str:
     return f"changed {at}" + (f", was {span(change.old)}" if moved else "")
 
 
+def run_dates(args: list[str]) -> int:
+    settings = config.load()
+    try:
+        lines = dates.answer(settings, args)
+    except days.DatesError as error:
+        print(f"worklog: {error}", file=sys.stderr)
+        print_problems(settings)  # one may be why
+        return 1
+    if lines is None:
+        return usage()
+    print("\n".join(lines))
+    print_problems(settings)
+    return 0
+
+
+def usage() -> int:
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
 def run_sync(args: list[str]) -> int:
     root = paths.data_folder()
     if root is None:
@@ -211,8 +237,7 @@ def run_sync(args: list[str]) -> int:
     push, if_due = "--push" in args, "--if-due" in args
     message = " ".join(arg for arg in args if arg not in ("--push", "--if-due"))
     if message.startswith("-"):
-        print(__doc__, file=sys.stderr)
-        return 2
+        return usage()
     # Python's own way with these would leave git running, with the locks let go.
     before = {
         number: signal.signal(number, lambda which, _: sys.exit(128 + which))
@@ -280,6 +305,7 @@ def all_settings(settings: config.Config) -> list[str]:
                 off = "not in use, "
             about = settings.standard_text(row) if table == "standards" else row.get("text", "")
             label = ": ".join(part for part in (row.get("name"), about) if part)
+            label = label or ", ".join(f"{k} {v}" for k, v in row.items() if k != "on")
             lines.append(f"{row_id}  ({off}{settings.owners[table, row_id]}) {label}")
     off = [name for name, folder in settings.addons.items() if not folder]
     if off or settings.waiting:
@@ -307,8 +333,8 @@ def one_setting(settings: config.Config, name: str) -> list[str] | None:
 
 
 def shown(value: Any) -> str:
-    """As TOML writes it, which for these types is how JSON does."""
-    return json.dumps(value, ensure_ascii=False)
+    """As TOML writes it, which is how JSON does, except for a date."""
+    return str(value) if isinstance(value, date) else json.dumps(value, ensure_ascii=False)
 
 
 def main(argv: list[str]) -> int:
@@ -326,6 +352,8 @@ def main(argv: list[str]) -> int:
         print(folder)
     elif command == ["plan"] and len(argv) <= 2:
         return show_plan(*argv[1:])
+    elif command == ["dates"]:
+        return run_dates(argv[1:])
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:
@@ -335,6 +363,5 @@ def main(argv: list[str]) -> int:
     elif argv[:2] == ["settings", "get"] and len(argv) == 3:
         return show_settings(argv[2])
     else:
-        print(__doc__, file=sys.stderr)
-        return 2
+        return usage()
     return 0

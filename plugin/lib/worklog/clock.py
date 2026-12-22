@@ -21,3 +21,8 @@ def at(day: date, clock: str, day_starts: str) -> datetime:
     moment = time.fromisoformat(clock)
     after_midnight = moment < time.fromisoformat(day_starts)
     return datetime.combine(day + timedelta(days=after_midnight), moment).astimezone()
+
+
+def end_at(day: date, clock: str, day_starts: str) -> datetime:
+    """The same for when something ends, where `day_starts` is the end of the day."""
+    return at(day + timedelta(days=clock == day_starts), clock, day_starts)

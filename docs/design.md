@@ -21,6 +21,9 @@ Principles:
   puts in front of Claude is small: a short logging text at session start, and skill
   descriptions. Exact work (dates, sums, checks) is done by scripts.
 - **Defaults, not rules.** Every limit, standard and table can be changed or turned off.
+- **Other systems are taken as they are.** Worklog's tables describe how the user works,
+  not what Jira or GitHub may say: a status, kind or other value it doesn't know is kept
+  and pointed out, never refused.
 
 ## The data folder
 
@@ -42,13 +45,13 @@ Principles:
   ```
   format.json                            each kind of file's version
   recording.toml                         on or off, and the ignored folders
-  settings.toml  tables/  guides/  skills/    the user's changes
+  settings.toml  tables/  guides/  skills/    the user's changes, and their calendar
   entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
   ledgers/                               what's worked out or agreed: cards, time, follow-ups
-  reference/                             calendar, people, project notes
+  reference/                             people, project notes
   ```
 
 - **Entries** are the log, one file per session per day, so parallel sessions never write to
@@ -148,7 +151,9 @@ Three sources, each doing what it's best at:
   afterwards from the transcript's origin field, the one thing worklog reads there.
 - **The action hook** records what got done through Claude: commits, PRs opened and
   merged, reviews posted, card comments and moves, messages sent, deploys. The tool
-  names it matches are a table add-ons extend.
+  names it matches are a table add-ons extend. The board as worklog knows it is the last
+  read saved plus the card changes recorded since, so Claude's own changes show at once
+  and nothing rewrites the saved read.
 - **Claude's notes.** A short logging text, given at session start and again after
   compaction, asks Claude to add one line when something worth remembering happens:
   `worklog log <kind> "<text>"`, quietly, without mentioning it. The kinds: `start`
@@ -187,7 +192,7 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Time goes to the session the user typed in last. Finishing something stops only its
   own session; lunch, breaks, meetings and the end of the day stop all of them.
 - A session idle past a limit stops counting; after the day's end a shorter silence
-  stops the clock. Work before 6:00 AM (the `day_starts` setting) belongs to the day before.
+  stops the clock.
 - Categories, chosen by the first rule that fits:
   1. a scheduled meeting, preparing for it, or writing it up → `meetings`
   2. lunch or a break → `break`
@@ -208,11 +213,35 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   is `work`. Scheduled pairing looks like a meeting, so it's one unless the user says not.
 - Tags: `focus` (an hour or more on one task with no switch, break or meeting: what
   happened, not what was planned, which the day ledger compares), `unplanned` (on something
-  that wasn't in the plan at the time), `lunch` and `after-hours` are computed; `testing`, `comms`
+  that wasn't in the plan at the time), `lunch` and `off-hours` are computed; `testing`, `comms`
   and `incident` are recorded. `testing` goes by what the time is for: finding out whether
   a change works counts, even with a script that's kept; building something doesn't, a
   change's automated tests and the test runs along the way included.
 - Categories and tags are tables, so a team can add one.
+
+### Days and dates
+
+- The user's week is a table with a row per weekday: whether they work, and from when to
+  when. The calendar is a table of the dates that differ, each with a kind: holiday, time
+  off, freeze, caution or key date. Being tables, a team's add-on can bring its dates, and
+  the user can turn one off.
+- A kind says what it rules out: work, card work, releases, or releases that aren't
+  low-risk. That's all the code knows about it, so a team adds its own kinds, such as a day
+  for other projects. When kinds overlap, what one rules out stays out.
+- A date has a `start_date`, and an `end_date` when it's longer than a day. Time off can be
+  for part of one day, with a `start_time`, an `end_time` or both, which also covers
+  finishing early once. The names say which are dates and which are times.
+- Dates that repeat are listed one by one. A change to a weekday, a date or a kind of day
+  with any mistake in it is said and left out whole, since half of one could make a wrong
+  day.
+- `worklog dates` does the counting, so Claude doesn't. The days from one date to another
+  leave out the first and include the last: the notice a change gives. It says what was
+  left out and why, when an add-on that isn't on may have had dates, and when a date is past
+  the last holiday it knows, since later ones may be missing.
+- Work past midnight counts toward the day before, until 4:00 AM (the `day_starts` setting):
+  a wrap at 12:30 is for the day that's ending. That's only for the log, the plan and the
+  wrap. Due dates, messages and "tomorrow" go by the calendar, and entries keep their real
+  time. Between midnight and then, skills are told both days.
 
 ### Planned and actual
 
@@ -231,10 +260,13 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 
 - **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
-  day types, wait types and **standards** (practices with an id, text, on/off, their
+  the week, the calendar, kinds of day, wait types and **standards** (practices with an id, text, on/off, their
   numbers, the skills and card statuses they apply to, and optionally a script check). A
   row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.
+- Standards reach Claude only in worklog's skills, and most work happens outside them. So
+  a standard the user needs kept everywhere has a check that a hook enforces. There's one
+  so far, off by default (see Reviewed before a PR opens).
 - Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
   per row. An add-on and the user write only what they change. The reason for a change is
   a comment, and git has its date.
@@ -259,6 +291,26 @@ guess types (YAML reads `12:40` as 760 and `no` as false).
 Setup shows the main settings with their defaults and asks, with an "accept all
 defaults" option.
 
+### Reviewed before a PR opens
+
+A written rule wasn't enough: Claude opened PRs without the review it was told to do. With
+this standard on, there's one way to open a PR, and it includes the review.
+
+- `create-pr` reviews the branch with `pr-review`, fixes what must be fixed, and opens the
+  PR. The review is recorded in the log, with the commit it covers, once nothing is left to
+  fix.
+- A hook stops any other way of opening one: `gh pr create`, or a connector's tool for it,
+  from the action hook's table. It also stops one whose commit isn't the reviewed one, or
+  that has changes not committed, which the review would have missed.
+- Only the user can skip the review, for one PR, by answering a prompt. In a session that
+  skips prompts, it's refused.
+- It's the one hook that blocks on purpose. When it can't tell, it refuses a command that
+  may open a PR and says the hook needs fixing; letting it through would bring back what it
+  stops. It isn't run in ignored folders, or before worklog is set up.
+- It stops forgetting, not working around it on purpose: a script can still open a PR.
+- The log shows which PRs were reviewed first and which weren't, so the weekly wrap and the
+  report can say whether the standard holds.
+
 ## Add-ons
 
 A team's rules, card kinds, deploy steps, connectors and skills ship as their own
@@ -280,7 +332,7 @@ it's still listed.
 
 Run by Claude when they fit: `daily-plan`, `daily-wrap`, `daily-standup`,
 `weekly-wrap`, `card-plan`, `card-update`, `meeting-prep`, `meeting-debrief`,
-`time-off`, `deploy-prep`, `deploy`, `pr-review`, `report`.
+`time-off`, `deploy-prep`, `deploy`, `pr-review`, `create-pr`, `report`.
 
 Run only when the user types them (`disable-model-invocation`, so they cost no context):
 `setup`, `doctor`, `migrate`, `settings`, `logging`, `log`.

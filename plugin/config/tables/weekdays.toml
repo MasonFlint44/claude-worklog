@@ -1,0 +1,32 @@
+# The user's usual week: which days they work, and when. A day that's off isn't a working
+# day. An end after midnight belongs to the day it started on.
+
+[monday]
+starts = "09:00"
+ends = "17:00"
+
+[tuesday]
+starts = "09:00"
+ends = "17:00"
+
+[wednesday]
+starts = "09:00"
+ends = "17:00"
+
+[thursday]
+starts = "09:00"
+ends = "17:00"
+
+[friday]
+starts = "09:00"
+ends = "17:00"
+
+[saturday]
+on = false
+starts = "09:00"
+ends = "17:00"
+
+[sunday]
+on = false
+starts = "09:00"
+ends = "17:00"

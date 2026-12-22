@@ -99,7 +99,7 @@ def test_a_day_start_that_is_no_morning_time_is_said(root, value):
     (root / "settings.toml").write_text(f"day_starts = {value}\n")
     loaded = config.load()
     assert 'day_starts has to be a time in quotes, such as "06:00"' in loaded.problems[0]
-    assert loaded.settings["day_starts"].value == "06:00"
+    assert loaded.settings["day_starts"].value == "04:00"
 
 
 @pytest.mark.parametrize("session", ["", "../up", "a/b", ".hidden", "a b"])

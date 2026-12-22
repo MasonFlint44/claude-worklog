@@ -13,7 +13,7 @@ beside it, so a day that was blown up doesn't look like one that went to plan.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -190,10 +190,8 @@ def changed(
         if name in fields:
             if not config.TIME.fullmatch(fields[name] or ""):
                 raise PlanError(f'{name} has to be a time such as "13:30"')
-            fields[name] = clock.at(day, fields[name], day_starts)
-    if "end" in fields and fields["end"] == clock.at(day, day_starts, day_starts):
-        # To the very end of the workday, which is 23 or 25 hours when the clocks change.
-        fields["end"] = clock.at(day + timedelta(days=1), day_starts, day_starts)
+            moment = clock.end_at if name == "end" else clock.at
+            fields[name] = moment(day, fields[name], day_starts)
     if "focus" in fields:
         fields["focus"] = bool(fields["focus"])
     missing = [name for name in ("start", "end", "what") if not fields.get(name, old)]

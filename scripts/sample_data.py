@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
 from worklog import clock, data, entries, plans
 
-DAY_STARTS = "06:00"
+DAY_STARTS = "04:00"
 DAYS = 5  # workdays before today, today included
 APP, SITE = "~/git/app", "~/git/site"
 MORNING, REVIEWS = "sample-morning", "sample-reviews"  # session ids
@@ -44,6 +44,25 @@ PLAN = [
         "card": "EX-15",
     },
 ]
+
+# The user's week and calendar: short Mondays, a holiday, a morning off and a freeze.
+WEEK = """[monday]
+ends = "15:30"
+"""
+CALENDAR = """[founders-day]
+kind = "holiday"
+start_date = {0}
+
+[dentist]
+kind = "time-off"
+start_date = {1}
+end_time = "11:00"
+
+[month-end]
+kind = "freeze"
+start_date = {2}
+end_date = {3}
+"""
 
 # time, session, folder, kind and the rest
 LOG = [
@@ -70,6 +89,10 @@ def workdays(today: date, count: int) -> list[date]:
 
 def make(root: Path, today: date) -> None:
     data.create(root)
+    (root / "tables").mkdir()
+    (root / "tables" / "weekdays.toml").write_text(WEEK)
+    ahead = [today + timedelta(days=count) for count in (7, 8, 14, 16)]
+    (root / "tables" / "calendar.toml").write_text(CALENDAR.format(*ahead))
     days = workdays(today, DAYS)
     for number, day in enumerate(days):
 
@@ -91,7 +114,7 @@ def make(root: Path, today: date) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) not in (2, 3) or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     day = date.fromisoformat(sys.argv[2]) if len(sys.argv) == 3 else clock.now().date()
     make(Path(sys.argv[1]), day)
