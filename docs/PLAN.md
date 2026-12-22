@@ -236,8 +236,29 @@ happens outside this repository, and none of its data comes here.
 
 ## After 0.1.0, outside this repo
 
-- The author's team add-on, in its own private marketplace, depending on worklog. An add-on
-  that changes another's rows works only when settings list the other one first; the add-on
-  skeleton documents that or the message says it.
-- The author's switchover from the previous setup: the final import, then a week where
-  the old setup can be turned back on.
+The author's own setup, in the order it's built. The details are in private notes, since
+they're about the author's team; what they show the core can't do yet comes back here as a
+PR.
+
+### The team add-on, in its own private marketplace
+
+- **Skeleton.** The plugin depending on worklog, its marketplace entry, and how an add-on is
+  tried out before it's published. An add-on that changes another's rows works only when
+  settings list the other one first; the skeleton documents that or the message says it.
+- **How the team works.** Its card statuses with their gates, its own kinds of card and of
+  day, its calendar (holidays, freezes, days for other projects), its channels, and its
+  working agreement as standards.
+- **Deploys.** The team's deploy steps and launch checklist, and when a change needs its
+  resources checked first.
+- **Change tickets.** Drafted from what will ship; filed, updated and closed only when asked;
+  the action hook's matches for them.
+
+### The author's own customizations
+
+- The author's own settings, standards and instructions, moved over from the previous setup.
+
+### Switchover
+
+- The final import, with the script from PR 18.
+- Worklog goes live on a Monday, and the previous hook and skills are turned off. For a week
+  they can be turned back on. After that the old setup is a read-only archive.
