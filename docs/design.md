@@ -228,7 +228,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - A kind says what it rules out: work, card work, releases, or releases that aren't
   low-risk. That's all the code knows about it, so a team adds its own kinds, such as a day
   for other projects. When kinds overlap, what one rules out stays out.
-- Time off can be for part of one day, which also covers finishing early once.
+- A date has a `start_date`, and an `end_date` when it's longer than a day. Time off can be
+  for part of one day, with a `start_time`, an `end_time` or both, which also covers
+  finishing early once. The names say which are dates and which are times.
 - Dates that repeat are listed one by one. A change to a weekday or a date with any mistake
   in it is said and left out whole, since half of one could make a wrong day.
 - `worklog dates` does the counting, so Claude doesn't. The days from one date to another
