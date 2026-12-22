@@ -351,12 +351,30 @@ def test_correcting_who_paused_it_says_what_is_unanswered(root, capsys):
     happened(root, ("due", 12, {"date": march(25), "why": "longer"}))
     missing = (
         "Nobody has said whether Wed 2026-03-25 was agreed: ask the user, then undo event 5 and"
-        " record it again."
+        " record it again with --on 2026-03-12."
     )
     assert run(capsys, "undo", "EX-1", "4", "--why", "it was me")[-1] == missing
     again = ("pause", "EX-1", "--by", "me", "--why", "x", "--on", "2026-03-11")
-    assert run(capsys, *again)[-1] == missing
-    assert missing not in run(capsys, "note", "EX-1", "x")
+    assert missing not in run(capsys, *again)  # it's been said
+
+
+def test_a_late_move_can_leave_a_later_one_unanswered(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "x"}))
+    happened(root, ("due", 16, {"date": march(25), "why": "longer"}))
+    said = run(capsys, "due", "EX-1", "2026-03-18", "--on", "2026-03-13")
+    assert "Nobody has said whether Wed 2026-03-25 was agreed" in said[-1]
+
+
+def test_moves_from_before_the_standard_was_on_are_left_alone(root, capsys):
+    happened(root, ADDED, STARTED, DUE, ("due", 11, {"date": march(20), "why": "x"}))
+    turn_on_agreeing(root)
+    for args in (
+        ("note", "EX-1", "typo"),
+        ("undo", "EX-1", "5", "--why", "typo"),
+        ("pause", "EX-1", "--by", "Sam", "--why", "x"),
+    ):
+        assert "Nobody has said" not in str(run(capsys, *args))
 
 
 def test_people_can_hear_of_a_pause_later(root):
@@ -364,7 +382,7 @@ def test_people_can_hear_of_a_pause_later(root):
     assert happened(root, ADDED, STARTED, DUE, ("pause", 11, about)).moves[0].told == march(13)
 
 
-@pytest.mark.parametrize("name", ["me", "ME", "I", "myself"])
+@pytest.mark.parametrize("name", ["me", "ME", "I", "myself", "you"])
 def test_the_users_own_pause_by_any_name(root, capsys, name):
     happened(root, ADDED, STARTED)
     assert "by you: x" in str(run(capsys, "pause", "EX-1", "--by", name, "--why", "x"))

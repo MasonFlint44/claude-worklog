@@ -71,7 +71,7 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
                 return [f"{card_id} isn't in worklog any more."]
             return [
                 *about(config, after),
-                *unanswered(config, command, after),
+                *unanswered(after),
                 *warnings(config, command, fields),
             ]
     return None
@@ -119,7 +119,7 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
             fields["agreed"] = False
         elif name == "by":
             who = " ".join(text.split())
-            fields[name] = cards.ME if who.lower() in {cards.ME, "i", "myself"} else who
+            fields[name] = cards.ME if who.lower() in {cards.ME, "i", "myself", "you"} else who
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
@@ -146,16 +146,14 @@ def a_step(text: str) -> tuple[date, str]:
     return a_date(day), " ".join(what.split())
 
 
-def unanswered(config: Config, command: str, card: Card) -> list[str]:
-    """Moves left without an answer when the pause they came from was taken back or changed.
-    Any other time it's asked before the move is saved."""
-    if command not in ("undo", "pause") or not asks_agreed(config):
-        return []
+def unanswered(card: Card) -> list[str]:
+    """What to do about moves that had an answer until this event, such as when the pause they
+    came from is undone. Any other time it's asked before the move is saved."""
+    on = {event.number: event.on for event in card.events}
     return [
         f"Nobody has said whether {shown(move.new)} was agreed: ask the user, then undo event"
-        f" {move.event} and record it again."
-        for move in card.moves
-        if move.new and move.agreed is None
+        f" {move.event} and record it again with --on {on[move.event]}."
+        for move in card.left_unanswered
     ]
 
 

@@ -117,6 +117,7 @@ class Card:
     due_set: date | None = None  # the day it was
     undated: bool = False  # its date was cleared, and the new one isn't known
     moves: list[Move] = field(default_factory=list)
+    left_unanswered: list[Move] = field(default_factory=list)  # by the event just recorded
     estimates: list[tuple[date, float]] = field(default_factory=list)
     draft: list[float] = field(default_factory=list)  # low, likely, high, before the user's say
     left: tuple[date, float] | None = None
@@ -234,14 +235,23 @@ def record(
         number = max((event.number for event in events), default=0) + 1
         event = Event(number, now, what, on, about)
         after = replay(card_id, [*events, event])
-        for move in after.moves if after and ask_agreed else []:
-            if move.event == number and move.new and move.agreed is None:
+        for move in unanswered(after) if ask_agreed else []:
+            if move.event == number:
                 raise CardError(
                     f"was {move.new} agreed with whoever is owed it? Ask the user, and add"
                     " --agreed or --not-agreed"
                 )
+        if after and ask_agreed:
+            before = replay(card_id, events) if events else None
+            had = {move.event for move in unanswered(before)}
+            after.left_unanswered = [m for m in unanswered(after) if m.event not in had]
         files.append_lines(path, [row_of(event)])
         return after
+
+
+def unanswered(card: Card | None) -> list[Move]:
+    """The moves nobody has said were agreed or not."""
+    return [move for move in card.moves if move.new and move.agreed is None] if card else []
 
 
 def row_of(event: Event) -> dict[str, Any]:
