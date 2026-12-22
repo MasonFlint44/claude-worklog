@@ -35,7 +35,7 @@ Principles:
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
-  - **What scripts record** is JSONL: entries, day plans, follow-ups.
+  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups.
   - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
     spreadsheet.
   - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
@@ -48,9 +48,10 @@ Principles:
   settings.toml  tables/  guides/  skills/    the user's changes, and their calendar
   entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
+  cards/<card>.jsonl                     what happened to each card
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
-  ledgers/                               what's worked out or agreed: cards, time, follow-ups
+  ledgers/                               what's worked out or agreed: time, follow-ups
   reference/                             people, project notes
   ```
 
@@ -242,6 +243,25 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   a wrap at 12:30 is for the day that's ending. That's only for the log, the plan and the
   wrap. Due dates, messages and "tomorrow" go by the calendar, and entries keep their real
   time. Between midnight and then, skills are told both days.
+
+### Cards
+
+- The board says what status a card is in. Worklog keeps what the board doesn't: when work
+  really started, the estimate, the due date and why it moved, what blocked it, and the plan.
+- What happened is saved once, with its reason, and only added to. Where a card stands, its
+  moves, notice, blocked days and result are worked out from that, so no second copy can
+  disagree.
+- Each event has the day it happened, which can be earlier than when it's recorded. They're
+  read in that order, and one that can't be right, such as closing a card twice, is refused.
+  A wrong one is undone by another event, so the history stays.
+- The first due date is what was agreed; changing it is a move and needs a reason. Its notice
+  is the working days from when people were told to the old date. A move can be marked as
+  agreed by whoever is owed the date. Clearing the date is a move whose new date isn't known
+  yet, and setting it later finishes that move.
+- Blocked is something in the way; paused is set aside for something else, which clears the
+  due date.
+- The result compares the first time it was finished with the due date then. Rework after
+  that isn't a missed date, so reopening clears the date and the next one is a new agreement.
 
 ### Planned and actual
 

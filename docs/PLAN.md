@@ -91,12 +91,11 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 1: Stores
 
-8. **Card ledger.** Card events (add, start, block, pause, move, agree, estimate, close,
-   reopen…) writing the cards and card-time ledgers (work types: planned, scope,
-   surprise, rework) and each card's history; the ledger checker; pace as a plain
-   60-working-day average, and the buffer recomputed from closed cards (real ÷ agreed,
-   80th percentile), both with starting values (settings) for a new user; each card's working plan
-   (working dates, checkpoints, deploy days).
+8. **Cards.** As in `design.md`, Cards: `worklog card`, with what happened to each card
+   (added, started, blocked, paused, due, estimated, closed, reopened…), saved once and the
+   rest worked out from it, so there's no ledger to keep in step and no checker; each
+   card's working plan (planned start, proposed date, next steps, deploy day). Pace and
+   the buffer get their starting values, as settings; the math needs card time (PR 16).
 9. **Follow-ups.** In JSONL, being mostly text. Waits (open, asked, nudged, by, close) and action items (one date
    each, repeating ones included; a draft not yet posted is one too); wait types with
    their nudge timing; the sweep, ending with nothing past due.
@@ -137,7 +136,10 @@ happens outside this repository, and none of its data comes here.
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
     untracked, tag totals, off-hours, focus planned and done (how long without a switch
     counts as focus is a setting, an hour by default), time on what was planned at the time,
-    a `reconstructed` flag and a short note. The idle limits are settings.
+    a `reconstructed` flag and a short note. The idle limits are settings. Card time by
+    work type (planned, scope, surprise, rework); pace as a plain 60-working-day average, and
+    the buffer from closed cards (real ÷ agreed, 80th percentile), each starting from its
+    setting until there's enough to go on.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
     Syncs then push without being asked, so git must first be set to keep its log of the
