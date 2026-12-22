@@ -171,7 +171,7 @@ happens outside this repository, and none of its data comes here.
 22. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an
     offer to record a missed 1:1 debrief); the calendar under the privacy rule; the
     schedule (timed items, clashes, what the day opens and closes with, the focus block;
-    the hold and the stretch list as settings); the board read compared with the ledger; the WIP limit and silent cards
+    the hold and the stretch list as settings); the board read compared with worklog's cards; the WIP limit and silent cards
     when those standards are on; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
     meeting prep due. The command that saves a plan refuses an unknown category or a blank
