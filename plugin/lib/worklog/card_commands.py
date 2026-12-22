@@ -19,7 +19,7 @@ COMMANDS: dict[str, tuple[list[str], set[str]]] = {
     "edit": ([], {"title", "kind"}),
     "start": ([], set()),
     "block": ([], set()),
-    "pause": ([], {"by"}),
+    "pause": ([], {"by", "told"}),
     "resume": ([], set()),
     "due": (["date"], {"agreed", "not-agreed", "told"}),
     "estimate": (["hours"], {"draft", "left"}),
@@ -49,7 +49,7 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             with data.locked(root):
                 card = cards.read(root, card_id, problems)
             if card:
-                return [*about(config, card), "", "What happened:", *history(card)]
+                return [*about(config, card), "", "What happened:", *history(config, card)]
             if problems:
                 raise CardError("; ".join(problems))
             raise CardError(f"{card_id} isn't in worklog yet")
@@ -69,7 +69,11 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             )
             if after is None:
                 return [f"{card_id} isn't in worklog any more."]
-            return [*about(config, after), *warnings(config, command, fields)]
+            return [
+                *about(config, after),
+                *unanswered(config, command, after),
+                *warnings(config, command, fields),
+            ]
     return None
 
 
@@ -115,7 +119,7 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
             fields["agreed"] = False
         elif name == "by":
             who = " ".join(text.split())
-            fields[name] = cards.ME if who.lower() == cards.ME else who
+            fields[name] = cards.ME if who.lower() in {cards.ME, "i", "myself"} else who
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
@@ -140,6 +144,19 @@ def a_step(text: str) -> tuple[date, str]:
     if not what.strip():
         raise CardError(f"{text!r} isn't a step, such as '2027-01-12 PR ready'")
     return a_date(day), " ".join(what.split())
+
+
+def unanswered(config: Config, command: str, card: Card) -> list[str]:
+    """Moves left without an answer when the pause they came from was taken back or changed.
+    Any other time it's asked before the move is saved."""
+    if command not in ("undo", "pause") or not asks_agreed(config):
+        return []
+    return [
+        f"Nobody has said whether {shown(move.new)} was agreed: ask the user, then undo event"
+        f" {move.event} and record it again."
+        for move in card.moves
+        if move.new and move.agreed is None
+    ]
 
 
 def warnings(config: Config, command: str, fields: dict[str, Any]) -> list[str]:
@@ -282,10 +299,11 @@ def planned(card: Card) -> list[str]:
     return lines + [f"By {shown(day)}: {what}" for day, what in card.plan.get("steps", [])]
 
 
-def history(card: Card) -> list[str]:
+def history(config: Config, card: Card) -> list[str]:
     lines = []
     for event in card.events:
-        parts = [said(name, value) for name, value in event.about.items() if name != "why"]
+        hidden = {"why"} if asks_agreed(config) else {"why", "agreed"}
+        parts = [said(name, value) for name, value in event.about.items() if name not in hidden]
         if CLEARS.get(event.what, "") not in {"", *event.about}:
             parts.append("cleared")
         text = f"{event.number}. {shown(event.on)} {event.what}"

@@ -155,6 +155,11 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ),
         ([ADDED, STARTED, ("pause", 10, {"why": "x"})], "`pause` needs who decided it"),
         (
+            [ADDED, STARTED, ("pause", 10, {"by": "me", "why": "x", "told": march(10)})],
+            "only a due date that moves takes `told`",
+        ),
+        ([ADDED, DUE, ("due", 11, {"why": "x", "agreed": True})], "once the new date is known"),
+        (
             [ADDED, DUE, ("due", 11, {"date": march(19), "why": "x", "told": march(21)})],
             "2026-03-21 hasn't come yet",
         ),
@@ -299,6 +304,7 @@ def test_a_move_has_to_say_whether_it_was_agreed_only_with_the_standard(root, ca
     assert "agreed" not in said
     said = str(run(capsys, "due", "EX-1", "2026-03-25", "--why", "x", "--agreed"))
     assert "agreed" not in said  # it's kept, for when the standard is on
+    assert "agreed" not in str(run(capsys, "show", "EX-1"))
     turn_on_agreeing(root)
     said = run(capsys, "note", "EX-1", "an earlier move without it stops nothing")
     assert [line.count("agreed") for line in said if "Moved" in line] == [0, 1]
@@ -314,6 +320,54 @@ def test_a_cleared_date_is_asked_about_once_the_new_one_is_known(root, capsys):
     run(capsys, "due", "EX-1", "none", "--why", "waiting to hear")
     assert "agreed with whoever" in refused(capsys, "due", "EX-1", "2026-03-25")
     run(capsys, "due", "EX-1", "2026-03-25", "--agreed")
+
+
+@pytest.mark.parametrize(
+    ("before", "by", "asked"),
+    [
+        (("due", 11, {"why": "wait"}), "Sam", False),
+        (("due", 11, {"why": "wait"}), "me", True),
+        (("pause", 11, {"by": "me", "why": "wait"}), "Sam", False),
+        (("pause", 11, {"by": "Sam", "why": "wait"}), "me", True),
+    ],
+)
+def test_the_last_pause_decides_whose_delay_it_is(root, capsys, before, by, asked):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE, before)
+    if before[0] == "pause":
+        happened(root, ("resume", 12))
+    happened(root, ("pause", 12, {"by": by, "why": "outage"}))
+    if asked:
+        assert "agreed with whoever" in refused(capsys, "due", "EX-1", "2026-03-25")
+        return
+    said = str(run(capsys, "due", "EX-1", "2026-03-25"))
+    assert "after a pause by Sam: wait; then outage" in said
+    assert len(cards.read(root, "EX-1", []).moves) == 1
+
+
+def test_correcting_who_paused_it_says_what_is_unanswered(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "x"}))
+    happened(root, ("due", 12, {"date": march(25), "why": "longer"}))
+    missing = (
+        "Nobody has said whether Wed 2026-03-25 was agreed: ask the user, then undo event 5 and"
+        " record it again."
+    )
+    assert run(capsys, "undo", "EX-1", "4", "--why", "it was me")[-1] == missing
+    again = ("pause", "EX-1", "--by", "me", "--why", "x", "--on", "2026-03-11")
+    assert run(capsys, *again)[-1] == missing
+    assert missing not in run(capsys, "note", "EX-1", "x")
+
+
+def test_people_can_hear_of_a_pause_later(root):
+    about = {"by": "Sam", "why": "x", "told": march(13)}
+    assert happened(root, ADDED, STARTED, DUE, ("pause", 11, about)).moves[0].told == march(13)
+
+
+@pytest.mark.parametrize("name", ["me", "ME", "I", "myself"])
+def test_the_users_own_pause_by_any_name(root, capsys, name):
+    happened(root, ADDED, STARTED)
+    assert "by you: x" in str(run(capsys, "pause", "EX-1", "--by", name, "--why", "x"))
 
 
 def test_the_same_date_again_and_a_first_one_are_not_asked_about(root, capsys):
@@ -518,7 +572,7 @@ def test_the_command_tells_a_cards_story(root, capsys):
         "4. Tue 2026-03-10 due, date Wed 2026-03-18 (recorded Fri 2026-03-20)",
         "5. Wed 2026-03-11 block: Access (recorded Fri 2026-03-20)",
         "6. Fri 2026-03-13 resume (recorded Fri 2026-03-20)",
-        "7. Mon 2026-03-16 due, date Tue 2026-03-24, told Fri 2026-03-13, agreed:"
+        "7. Mon 2026-03-16 due, date Tue 2026-03-24, told Fri 2026-03-13:"
         " Access took days (recorded Fri 2026-03-20)",
         "8. Tue 2026-03-17 estimate, hours 8, left 2.5: tests (recorded Fri 2026-03-20)",
         "9. Fri 2026-03-20 plan, deploy Mon 2026-03-23, Mon 2026-03-23 PR merged",

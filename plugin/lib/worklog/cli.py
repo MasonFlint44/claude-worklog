@@ -20,8 +20,8 @@ worklog card pause CARD --by WHO
                               (`me` for the user); needs --why
 worklog card resume CARD      after either
 worklog card due CARD DATE    or `none`, when a new date isn't known yet; a change needs --why
-    --agreed, --not-agreed    with due: whether whoever is owed the date agreed to the change
-    --told DATE               with due: when people heard, if that was another day
+    --agreed, --not-agreed    with due and a new date: whether whoever is owed it agreed
+    --told DATE               with due and pause: when people heard, if that was another day
 worklog card estimate CARD HOURS [--draft LOW/LIKELY/HIGH] [--left HOURS]
 worklog card left CARD HOURS  the hours left
 worklog card plan CARD [--start DATE] [--due DATE] [--deploy DATE] [--step "DATE WHAT"]...

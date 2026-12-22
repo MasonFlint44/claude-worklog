@@ -41,6 +41,7 @@ REQUIRED: dict[str, dict[str, type]] = {
     "undo": {"event": int, "why": str},
 }
 OPTIONAL: dict[str, dict[str, type]] = {
+    "pause": {"told": date},
     "add": {"kind": str},
     "edit": {"title": str, "kind": str},
     "due": {"date": date, "told": date, "agreed": bool},  # no date: it isn't known yet
@@ -386,6 +387,13 @@ def pause(card: Card, event: Event) -> None:
     card.stops.append(Stop(event.on, event.why, event.about["by"]))
     if card.due:
         move(card, event, None, event.about["by"])
+        return
+    if "told" in event.about:
+        raise CardError("only a due date that moves takes `told`")
+    if card.undated:  # already cleared, and the last pause decides whose delay it is
+        last, by = card.moves[-1], event.about["by"]
+        why = f"{last.why}; then {event.why}"
+        card.moves[-1] = replace(last, why=why, agreed=agreed_by(by), paused_by=by)
 
 
 def resume(card: Card, event: Event) -> None:
@@ -403,6 +411,8 @@ def end_stop(card: Card, on: date) -> None:
 def due(card: Card, event: Event) -> None:
     still_open(card, event)
     new = event.about.get("date")
+    if not new and "agreed" in event.about:
+        raise CardError("say whether it was agreed once the new date is known")
     if new and new < event.on:
         raise CardError(f"{new} is before {event.on}, the day it was set")
     if card.due:
@@ -431,15 +441,21 @@ def due(card: Card, event: Event) -> None:
 
 
 def move(card: Card, event: Event, new: date | None, paused_by: str = "") -> None:
-    told = event.about.get("told", event.on)
-    # Someone else's pause is their delay to decide, so they've agreed to it.
-    agreed = event.about.get("agreed", True if paused_by not in ("", ME) else None)
+    told, agreed = (
+        event.about.get("told", event.on),
+        event.about.get("agreed", agreed_by(paused_by)),
+    )
     if told < card.due_set:
         raise CardError(f"{told} is before that due date was set, on {card.due_set}")
     card.moves.append(
         Move(event.on, told, card.due, new, event.why, agreed, event.number, paused_by)
     )
     card.due, card.undated = new, new is None
+
+
+def agreed_by(paused_by: str) -> bool | None:
+    """Someone else's pause is their delay to decide, so they've agreed to it."""
+    return None if paused_by in ("", ME) else True
 
 
 def estimate(card: Card, event: Event) -> None:
