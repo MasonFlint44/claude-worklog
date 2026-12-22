@@ -205,7 +205,8 @@ happens outside this repository, and none of its data comes here.
 27. **`card-update`.** Status moves under the workflow; notes; blocked; at risk; a date
     passed without notice; closed; surprises and the same-day re-estimate; new bugs as
     new cards; a bug in the code a pending deploy ships (hold or go); a fix that changes
-    an agreed design (a heads-up first); prod bugs with the root-cause clock and the
+    an agreed design (a heads-up first); whether a moved date was agreed, when that
+    standard is on; prod bugs with the root-cause clock and the
     first reply (settings); a lesson, and an incident not closed until what it left
     behind is announced. Corrections to something already shared are dated addendums.
 28. **`meeting-prep`, `meeting-debrief`.** Sync prep with a demo, retro prep, 1:1 prep,
@@ -226,8 +227,8 @@ happens outside this repository, and none of its data comes here.
     restart, speed measured deployed), anything missing becoming a card or a testing
     step; the watch window, the release record and the announcement.
 32. **`report`.** Numbers (time by category and tag, cycle time, estimate vs. actual,
-    card time by work type, date moves and their notice, silent cards when that
-    standard is on, meeting load against focus time) or a written summary from the
+    card time by work type, date moves and their notice, the ones not agreed and silent
+    cards when those standards are on, meeting load against focus time) or a written summary from the
     track record.
 33. **Tagged releases in `claude-toolbox`** (that repo). `pin.sh` accepts
     `<name>--v<version>` tags.

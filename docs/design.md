@@ -260,10 +260,13 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - The first due date is what was agreed; changing it is a move and needs a reason. Its notice
   is the working days from when people were told to the old date. A move can be marked as
   agreed by whoever is owed the date. Clearing the date is a move whose new date isn't known
-  yet, and setting it later finishes that move; whoever agreed to the first part agreed to
-  the whole.
-- Blocked is something in the way; paused is set aside for something else, which clears the
-  due date.
+  yet, and setting it later finishes that move.
+- Blocked is something in the way. Paused is set aside on someone else's call, which clears
+  the due date; the move to the next date counts as agreed, since the delay was theirs to
+  decide, and it says it came after a pause. Setting a card aside by choice isn't a pause:
+  it's still in progress, and its date moves like any other.
+- Whether moved dates have to be agreed is a standard, off by default, since many people set
+  their own dates. Without it nobody is asked, and nothing is reported as not agreed.
 - The result compares the first time it was finished with the due date then. Rework after
   that isn't a missed date, so reopening clears the date and the next one is a new agreement.
 
