@@ -115,13 +115,18 @@ def left_out(config: Config, passed: list[Day], limit: str) -> dict[str, list[da
     for day in passed:
         if not config.tables["weekdays"][WEEKDAYS[day.date.weekday()]]["on"]:
             continue
+        limits = {"works", limit, *(["releases"] if limit == "risky_releases" else [])}
+        whole, parts = [], []
         for row_id in day.dates:
             row = config.tables["calendar"][row_id]
             kind = config.tables["day-kinds"][row["kind"]]
-            part = day.works and part_of_day(row)  # they still work that day
-            limits = {"works", limit, *(["releases"] if limit == "risky_releases" else [])}
-            if not part and not all(kind.get(name, True) for name in limits):
-                found.setdefault(row_id, []).append(day.date)
+            if part_of_day(row):
+                parts.append(row_id)
+            elif not all(kind.get(name, True) for name in limits):
+                whole.append(row_id)
+        # Hours off are why only when nothing else is, and they left none to work.
+        for row_id in whole or ([] if day.works else parts):
+            found.setdefault(row_id, []).append(day.date)
     return found
 
 

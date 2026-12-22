@@ -193,12 +193,16 @@ def test_the_settings_show_the_calendar(root, capsys):
     ("name", "text", "problem"),
     [
         ("weekdays", "[funday]\nstarts = '09:00'\nends = '10:00'\n", "isn't a day of the week"),
+        ("weekdays", "[firday]\non = false\n", "isn't a day of the week"),
         ("weekdays", "[monday]\nstarts = '18:00'\n", "monday starts at 18:00 and ends at 17:00"),
         ("weekdays", "[monday]\nstarts = 9\n", 'has to be a time in quotes, such as "06:00"'),
         ("weekdays", "[monday]\nends = 15:30:00\n", "has to be a time in quotes"),
         ("weekdays", "[monday]\nends = '15:30'\nstart = '08:00'\n", "no field called start"),
         ("calendar", "[x]\nkind = 'holiday'\n", "a new row needs start_date"),
         ("calendar", f"[x]\n{FULL}start_time = '2pm'\n", "start_time has to be a time in quotes"),
+        ("calendar", f"[x]\n{FULL}start_time = '00:00'\n", "has the time 00:00, before the day"),
+        ("calendar", f"[x]\n{FULL}end_time = '04:00'\n", "for the whole day, leave the time out"),
+        ("day-kinds", "[hack]\ntext = 'x'\ncard = false\n", "no field called card"),
         ("calendar", f"[x]\n{FULL}untl = '11:00'\n", "no field called untl"),
         (
             "calendar",
@@ -234,6 +238,7 @@ def test_a_mistake_is_said_and_the_day_is_as_usual(root, name, text, problem):
     assert settings.problems[0].startswith(f"{root}/tables/{name}.toml: ")
     assert list(settings.tables["weekdays"]) == list(config.WEEKDAYS)
     assert settings.tables["calendar"] == {}
+    assert "hack" not in settings.tables["day-kinds"]
     for day in (9, 10):
         found = days.on(settings, march(day))
         assert hours(found) == ["09:00-17:00"]
@@ -283,6 +288,12 @@ def test_dates_an_add_on_would_bring_are_said_to_be_missing(root, capsys, monkey
     said = dates(capsys, "count", "2026-03-09", "2026-03-11")
     assert said[1] == "Any dates from add-ons that aren't on here weren't counted: team@m."
     assert "x has a kind that isn't there: hack-day" in said[2]
+    table(root, "day-kinds", "[freez]\non = false\n")
+    table(root, "statuses", "[elsewhere]\non = false\n")
+    table(root, "calendar", "")
+    said = "\n".join(dates(capsys))
+    assert "freez isn't in the day-kinds table" in said
+    assert "elsewhere" not in said  # which has nothing to do with dates
 
     def fails(names):
         raise addons.AddonError("no answer")
@@ -296,6 +307,7 @@ def test_lunch_that_ends_before_it_starts_is_the_default_one(root):
     settings = config.load()
     assert "lunch starts at 13:30 and ends at 13:00" in settings.problems[0]
     assert settings.settings["lunch_starts"].value == "12:00"
+    assert settings.settings["lunch_starts"].owner == "default"
     (root / "settings.toml").write_text('lunch_starts = "13:30"\nlunch_ends = "14:00"\n')
     assert loaded().settings["lunch_ends"].value == "14:00"
 
@@ -406,6 +418,8 @@ def test_part_of_a_day_off_says_when(root, capsys):
         "Tue 2026-03-10: a working day, 14:00–17:00.",  # and lunch is over
         "- x (time-off, until 14:00): The user is off.",
     ]
+    table(root, "calendar", f"[x]\n{FULL}start_time = '10:00'\nend_time = '11:00'\n")
+    assert dates(capsys)[1].startswith("- x (time-off, from 10:00, until 11:00)")
 
 
 @pytest.mark.parametrize(
@@ -442,6 +456,31 @@ def test_holidays_that_may_be_missing_are_said(spring, capsys):
     assert "no holidays in the calendar" in dates(capsys, "add", "2026-03-10", "2")[1]
 
 
+def test_a_table_mistake_is_said_beside_the_answer(root, capsys):
+    table(root, "calendar", f"[x]\n{FULL}end_date = 2026-03-09\n")
+    for args, code in ((["on"], 0), (["add", "2026-03-10", "0"], 1)):
+        assert cli.main(["dates", *args]) == code
+        assert "x ends before it starts" in capsys.readouterr().err
+
+
+def test_hours_off_on_a_holiday_are_not_why(spring, capsys):
+    with (spring / "tables" / "calendar.toml").open("a") as out:
+        out.write("[dentist]\nkind = 'time-off'\nstart_date = 2026-03-13\nend_time = '11:00'\n")
+    assert dates(capsys, "add", "2026-03-12", "1")[1:] == ["- left out: spring, Fri 2026-03-13"]
+
+
+def test_a_late_shift_can_end_early_past_midnight(root):
+    table(root, "weekdays", "[tuesday]\nstarts = '18:00'\nends = '02:00'\n")
+    table(root, "calendar", f"[x]\n{FULL}start_time = '00:30'\n")
+    assert hours(days.on(loaded(), march(10))) == ["18:00-00:30"]
+
+
+def test_a_holiday_that_is_off_is_not_the_last(spring, capsys):
+    with (spring / "tables" / "calendar.toml").open("a") as out:
+        out.write("[old]\nkind = 'holiday'\nstart_date = 2027-05-05\non = false\n")
+    assert "last holiday is Fri 2026-12-25" in dates(capsys, "on", "2027-01-05")[-1]
+
+
 def test_the_last_holiday_itself_needs_no_warning(spring, capsys):
     assert len(dates(capsys, "on", "2026-12-25")) == 2
     assert "may be missing" in dates(capsys, "on", "2026-12-26")[-1]
@@ -461,6 +500,7 @@ def test_ten_years_is_as_far_as_it_looks(root):
     ("args", "problem"),
     [
         (["on", "tuesday"], "'tuesday' isn't a date, such as 2027-01-31"),
+        (["on", "0001-01-01"], "no such day"),
         (["on", ""], "'' isn't a date"),  # such as a variable that wasn't set
         (["add", "2026-02-30", "1"], "isn't a date"),
         (["add", "2026-03-10", "0"], "can't be 0"),

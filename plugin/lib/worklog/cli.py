@@ -216,6 +216,7 @@ def run_dates(args: list[str]) -> int:
         lines = dates.answer(settings, args)
     except days.DatesError as error:
         print(f"worklog: {error}", file=sys.stderr)
+        print_problems(settings)  # one may be why
         return 1
     if lines is None:
         return usage()

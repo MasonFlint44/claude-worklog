@@ -1,5 +1,0 @@
-# What worklog leaves in a data folder that isn't for git.
-.lock
-.sync.*
-.*.new
-.DS_Store

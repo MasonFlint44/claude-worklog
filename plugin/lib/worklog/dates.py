@@ -24,7 +24,7 @@ def answer(config: Config, args: list[str]) -> list[str] | None:
 
     match command, given:
         case "on", [] | [_]:
-            day = days.on(config, a_date(*given))
+            day = days.step(config, a_date(*given), 0)
             return [*about(config, day), *missing(config, [day])]
         case "add", [start, count]:
             first, number = a_date(start), a_number(count)
@@ -80,7 +80,8 @@ def missing(config: Config, passed: list[Day]) -> list[str]:
         off = ", ".join(name for name, folder in config.addons.items() if not folder)
         off = off or "unknown"
         lines.append(f"Any dates from add-ons that aren't on here weren't counted: {off}.")
-        lines += [f"- {line}" for line in config.waiting if "calendar.toml: " in line]
+        tables = ("calendar.toml: ", "day-kinds.toml: ")
+        lines += [f"- {line}" for line in config.waiting if any(name in line for name in tables)]
     last = days.last_holiday(config)
     if last is None:
         lines.append("There are no holidays in the calendar, so none were taken into account.")

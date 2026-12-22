@@ -1,5 +1,0 @@
-# Whether worklog records, and the folders it never records.
-# A change reaches every open session right away.
-
-on = true
-ignored = []  # full paths, such as "~/personal"; everything inside counts too

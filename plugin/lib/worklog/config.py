@@ -321,6 +321,9 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
                 f"{where} isn't a row; a row starts with [its-id], in lowercase with hyphens"
             )
             continue
+        if table == "weekdays" and row_id not in WEEKDAYS:  # nor could an add-on bring it
+            config.problems.append(f"{where} isn't a day of the week")
+            continue
         old = current.get(row_id, {})
         missing = [name for name in REQUIRED[table] if name not in changes]
         if not old and missing:
@@ -346,14 +349,14 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
         if not old and not good.keys() >= REQUIRED[table].keys():
             continue  # a new row without what it needs, said above
         # Half a change would be a wrong day. The default hours always stay: they're checked last.
-        if table in ("weekdays", "calendar") and owner != "default":
+        if table in ("weekdays", "day-kinds", "calendar") and owner != "default":
             row = {**old, **good}
             if len(good) < len(changes):
                 continue
             if table == "calendar" and row["kind"] not in config.tables["day-kinds"]:
                 config.unknown(f"{where} has a kind that isn't there: {row['kind']}")
                 continue
-            if wrong := wrong_day(config, table, row_id, row):
+            if wrong := wrong_day(config, table, row):
                 config.problems.append(f"{where} {wrong}")
                 continue
         if "before" in good:
@@ -421,12 +424,12 @@ def check_standards(config: Config, skills: set[str]) -> None:
             config.problems.append(f"{where('statuses')} has no status that's on")
 
 
-def wrong_day(config: Config, table: str, row_id: str, row: Row) -> str:
+def wrong_day(config: Config, table: str, row: Row) -> str:
     """Why a weekday's or a date's row can't be right."""
     if table == "weekdays":
-        if row_id not in WEEKDAYS:
-            return "isn't a day of the week"
         return wrong_order(config, row["starts"], row["ends"])
+    if table == "day-kinds":
+        return ""
     if last_day(row) < row["start_date"]:
         return "ends before it starts"
     times = [row[name] for name in ("start_time", "end_time") if name in row]
@@ -434,7 +437,17 @@ def wrong_day(config: Config, table: str, row_id: str, row: Row) -> str:
         return "has times, which are only for being off"
     if times and last_day(row) != row["start_date"]:
         return "has times, which are only for one day"
-    return wrong_order(config, *times) if len(times) == 2 else ""
+    if len(times) == 2:
+        return wrong_order(config, *times)
+    # On its own, a time before the day begins is the next morning's: only for a late shift.
+    begins = config.settings["day_starts"].value
+    ends = config.tables["weekdays"][WEEKDAYS[row["start_date"].weekday()]]["ends"]
+    if times and ends > begins and (times[0] < begins or row.get("end_time") == begins):
+        return (
+            f"has the time {times[0]}, before the day begins at {begins} (day_starts);"
+            " for the whole day, leave the time out"
+        )
+    return ""
 
 
 def last_day(row: Row) -> date:

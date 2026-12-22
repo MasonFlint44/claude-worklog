@@ -114,7 +114,7 @@ def make(root: Path, today: date) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) not in (2, 3) or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     day = date.fromisoformat(sys.argv[2]) if len(sys.argv) == 3 else clock.now().date()
     make(Path(sys.argv[1]), day)

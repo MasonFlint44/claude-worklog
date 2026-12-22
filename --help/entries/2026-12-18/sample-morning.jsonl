@@ -1,7 +1,0 @@
-{"time": "2026-12-18T08:50:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app"}
-{"time": "2026-12-18T10:02:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app", "branch": "EX-12-retry"}
-{"time": "2026-12-18T10:40:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app", "branch": "EX-12-retry"}
-{"time": "2026-12-18T11:30:00.000000-06:00", "kind": "found", "folder": "/home/mason/git/app", "text": "The retry never waits: its delay is 0."}
-{"time": "2026-12-18T11:52:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app", "branch": "EX-12-retry"}
-{"time": "2026-12-18T14:10:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app", "branch": "EX-15-export"}
-{"time": "2026-12-18T15:45:00.000000-06:00", "kind": "typed", "folder": "/home/mason/git/app", "branch": "EX-15-export"}
