@@ -101,8 +101,9 @@ happens outside this repository, and none of its data comes here.
    each, repeating ones included; a draft not yet posted is one too); wait types with
    their nudge timing; the sweep, ending with nothing past due.
 10. **Records.** Decisions (one current line each, optional expiry); lessons, with a
-    "general" flag; the evidence log (Shipped, Quality, Dates, Helping others,
-    Initiative, Feedback, Misses; one line and a link each); the 1:1 record.
+    "general" flag; the track record, of what the user's work amounted to (Shipped,
+    Quality, Dates, Helping others, Initiative, Feedback, Misses; one line and a link
+    each); the 1:1 record.
 11. **Reference data and project notes.** People, and who to tell about date changes
     for each card or project; recurring meetings and their prep timing; channels for
     each kind of post; the board query and the cached board read (its read time, a
@@ -174,7 +175,7 @@ happens outside this repository, and none of its data comes here.
     line, and questions about gaps and sessions with time but no notes; the checkpoint (do the hours left, at
     today's pace plus waits, still fit before the due date? If not, hold or move);
     reviews given, including ones submitted by hand on GitHub, and reviews still owed;
-    decisions, waits and evidence filed, a decision replacing the one it overrides; card
+    decisions, waits and track-record lines filed, a decision replacing the one it overrides; card
     comment drafts; the ledgers; deploy steps and key dates due; Done and Tomorrow;
     tomorrow's prep and time off chained in; the close check; the off-hours addendum.
     Something already shared is corrected with a dated addendum, so nobody's copy
@@ -183,7 +184,7 @@ happens outside this repository, and none of its data comes here.
     something already shared are dated addendums.
 25. **`weekly-wrap`.** Shipped against due; dates moved with their notice; blockers and
     when they were raised; Claude's draft estimates against agreed hours; where card
-    time went; the decisions review; key dates; the evidence log, checked per closed
+    time went; the decisions review; key dates; the track record, checked per closed
     card; old drafts, and whether to delete them (how old is a setting, 14 days by
     default). Corrections to something already shared are dated addendums.
 
@@ -219,7 +220,7 @@ happens outside this repository, and none of its data comes here.
 32. **`report`.** Numbers (time by category and tag, cycle time, estimate vs. actual,
     card time by work type, date moves and their notice, silent cards when that
     standard is on, meeting load against focus time) or a written summary from the
-    evidence log.
+    track record.
 33. **Tagged releases in `claude-toolbox`** (that repo). `pin.sh` accepts
     `<name>--v<version>` tags.
 34. **Release 0.1.0.** README with install, setup and uninstall; tag `worklog--v0.1.0`;
