@@ -91,12 +91,11 @@ happens outside this repository, and none of its data comes here.
 
 ## Phase 1: Stores
 
-8. **Card ledger.** Card events (add, start, block, pause, move, agree, estimate, close,
-   reopen…) writing the cards and card-time ledgers (work types: planned, scope,
-   surprise, rework) and each card's history; the ledger checker; pace as a plain
-   60-working-day average, and the buffer recomputed from closed cards (real ÷ agreed,
-   80th percentile), both with starting values (settings) for a new user; each card's working plan
-   (working dates, checkpoints, deploy days).
+8. **Cards.** As in `design.md`, Cards: `worklog card`, with what happened to each card
+   (added, started, blocked, paused, due, estimated, closed, reopened…), saved once and the
+   rest worked out from it, so there's no ledger to keep in step and no checker; each
+   card's working plan (planned start, proposed date, next steps, deploy day). Pace and
+   the buffer get their starting values, as settings; the math needs card time (PR 16).
 9. **Follow-ups.** In JSONL, being mostly text. Waits (open, asked, nudged, by, close) and action items (one date
    each, repeating ones included; a draft not yet posted is one too); wait types with
    their nudge timing; the sweep, ending with nothing past due.
@@ -137,7 +136,10 @@ happens outside this repository, and none of its data comes here.
     <date>`. The day ledger, written at the wrap and frozen: categories, the day,
     untracked, tag totals, off-hours, focus planned and done (how long without a switch
     counts as focus is a setting, an hour by default), time on what was planned at the time,
-    a `reconstructed` flag and a short note. The idle limits are settings.
+    a `reconstructed` flag and a short note. The idle limits are settings. Card time by
+    work type (planned, scope, surprise, rework); pace as a plain 60-working-day average, and
+    the buffer from closed cards (real ÷ agreed, 80th percentile), each starting from its
+    setting until there's enough to go on.
 17. **Data-folder commit check.** Before every push: gitleaks, nothing recorded from an
     ignored folder, and the ledger checks; a blocked push is recorded for the wrap.
     Syncs then push without being asked, so git must first be set to keep its log of the
@@ -169,8 +171,8 @@ happens outside this repository, and none of its data comes here.
 22. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an
     offer to record a missed 1:1 debrief); the calendar under the privacy rule; the
     schedule (timed items, clashes, what the day opens and closes with, the focus block;
-    the hold and the stretch list as settings); the board read compared with the ledger; the WIP limit and silent cards
-    when those standards are on; deploy steps due; the follow-ups sweep and nudges;
+    the hold and the stretch list as settings); the board read compared with worklog's cards; the WIP limit and silent cards
+    when those standards are on; paused cards, and for how long; deploy steps due; the follow-ups sweep and nudges;
     reviews owed (until the latest version is approved; a rebase isn't a new version);
     meeting prep due. The command that saves a plan refuses an unknown category or a blank
     name.
@@ -203,7 +205,8 @@ happens outside this repository, and none of its data comes here.
 27. **`card-update`.** Status moves under the workflow; notes; blocked; at risk; a date
     passed without notice; closed; surprises and the same-day re-estimate; new bugs as
     new cards; a bug in the code a pending deploy ships (hold or go); a fix that changes
-    an agreed design (a heads-up first); prod bugs with the root-cause clock and the
+    an agreed design (a heads-up first); whether a moved date was agreed, when that
+    standard is on; prod bugs with the root-cause clock and the
     first reply (settings); a lesson, and an incident not closed until what it left
     behind is announced. Corrections to something already shared are dated addendums.
 28. **`meeting-prep`, `meeting-debrief`.** Sync prep with a demo, retro prep, 1:1 prep,
@@ -224,8 +227,8 @@ happens outside this repository, and none of its data comes here.
     restart, speed measured deployed), anything missing becoming a card or a testing
     step; the watch window, the release record and the announcement.
 32. **`report`.** Numbers (time by category and tag, cycle time, estimate vs. actual,
-    card time by work type, date moves and their notice, silent cards when that
-    standard is on, meeting load against focus time) or a written summary from the
+    card time by work type, date moves and their notice, the ones not agreed and silent
+    cards when those standards are on, meeting load against focus time) or a written summary from the
     track record.
 33. **Tagged releases in `claude-toolbox`** (that repo). `pin.sh` accepts
     `<name>--v<version>` tags.
@@ -234,8 +237,29 @@ happens outside this repository, and none of its data comes here.
 
 ## After 0.1.0, outside this repo
 
-- The author's team add-on, in its own private marketplace, depending on worklog. An add-on
-  that changes another's rows works only when settings list the other one first; the add-on
-  skeleton documents that or the message says it.
-- The author's switchover from the previous setup: the final import, then a week where
-  the old setup can be turned back on.
+The author's own setup, in the order it's built. The details are in private notes, since
+they're about the author's team; what they show the core can't do yet comes back here as a
+PR.
+
+### The team add-on, in its own private marketplace
+
+- **Skeleton.** The plugin depending on worklog, its marketplace entry, and how an add-on is
+  tried out before it's published. An add-on that changes another's rows works only when
+  settings list the other one first; the skeleton documents that or the message says it.
+- **How the team works.** Its card statuses with their gates, its own kinds of card and of
+  day, its calendar (holidays, freezes, days for other projects), its channels, and its
+  working agreement as standards.
+- **Deploys.** The team's deploy steps and launch checklist, and when a change needs its
+  resources checked first.
+- **Change tickets.** Drafted from what will ship; filed, updated and closed only when asked;
+  the action hook's matches for them.
+
+### The author's own customizations
+
+- The author's own settings, standards and instructions, moved over from the previous setup.
+
+### Switchover
+
+- The final import, with the script from PR 18.
+- Worklog goes live on a Monday, and the previous hook and skills are turned off. For a week
+  they can be turned back on. After that the old setup is a read-only archive.

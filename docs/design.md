@@ -35,7 +35,7 @@ Principles:
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
-  - **What scripts record** is JSONL: entries, day plans, follow-ups.
+  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups.
   - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
     spreadsheet.
   - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
@@ -48,17 +48,18 @@ Principles:
   settings.toml  tables/  guides/  skills/    the user's changes, and their calendar
   entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
+  cards/<card>.jsonl                     what happened to each card
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
-  ledgers/                               what's worked out or agreed: cards, time, follow-ups
+  ledgers/                               what's worked out or agreed: time, follow-ups
   reference/                             people, project notes
   ```
 
 - **Entries** are the log, one file per session per day, so parallel sessions never write to
   the same file. What was typed is never kept, only when and where. The date is the
   calendar's: recording runs on every message, so it uses no settings, and which workday a
-  late night belongs to is worked out on reading. **Ledgers** are worked out from them,
-  plus what the user agreed to (an estimate, a due date).
+  late night belongs to is worked out on reading. **Ledgers** are worked out from them and
+  the cards, which have what the user agreed to (an estimate, a due date).
 - **Drafts** are deleted once posted and checked; git keeps a copy. One the user posted by
   hand can't be told, so the weekly wrap asks about drafts left for 14 days (a setting).
 - **`recording.toml`** is apart from the settings so every open session, whatever its version,
@@ -107,6 +108,9 @@ Principles:
   - old and new formats never mix, and the folder a file is in says its version.
 
   Every release relies on this rule, so it was there from the start.
+- A card's event can gain a field that can be left out without a new version: an older one
+  skips it, and never saves that line again. Anything that changes what's already there, or
+  that an older version would lose on saving, means a new version.
 - A migration runs by itself, in the background, when a kind is in an older format or
   anything is waiting in `migrate/`. It holds the lock syncs use, so only one session runs
   it and no sync commits it halfway:
@@ -123,7 +127,7 @@ Principles:
      is added in between. Lines already there are left out, and a file is never written over.
      Then commit.
 - After a crash or a failure it runs again: what was set aside is still there, and a line
-  that's already back isn't added twice. Until it's done, plans and settings can't be used,
+  that's already back isn't added twice. Until it's done, plans, cards and settings can't be used,
   and reading entries says some are missing. The user gets one line when it's done; a failure
   says what still works and what to do, and `/worklog:migrate` retries, or asks when a
   migration needs a decision.
@@ -242,6 +246,32 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   a wrap at 12:30 is for the day that's ending. That's only for the log, the plan and the
   wrap. Due dates, messages and "tomorrow" go by the calendar, and entries keep their real
   time. Between midnight and then, skills are told both days.
+
+### Cards
+
+- The board says what status a card is in. Worklog keeps what the board doesn't: when work
+  really started, the estimate, the due date and why it moved, what blocked it, and the plan.
+- What happened is saved once, with its reason, and only added to. Where a card stands, its
+  moves, notice, blocked days and result are worked out from that, so no second copy can
+  disagree.
+- Each event has the day it happened, which can be earlier than when it's recorded. They're
+  read in that order, and one that can't be right, such as closing a card twice, is refused.
+  A wrong one is undone by another event, so the history stays.
+- The first due date is what was agreed; changing it is a move and needs a reason. Its
+  notice is the working days from when people were told to the old date. Clearing the date
+  is a move whose new date isn't known yet, and setting it later finishes that move.
+- Blocked means it can't be worked on until something is cleared. Paused means it could be,
+  but it's set aside for now, whoever decided that. A pause says who did, and clears the due
+  date.
+- A move is agreed or it isn't, which is said once the new date is known. It's agreed with
+  whoever is owed the date or, after a pause that someone else decided, with them: agreeing
+  to a pause isn't agreeing to the date that follows. When there was more than one pause,
+  it's whoever decided the last.
+- Whether moved dates have to be agreed is a standard, off by default, since many people set
+  their own dates. With it on, a move isn't saved without the answer, so Claude asks. With
+  it off, it's never asked or shown. Reports skip moves without an answer.
+- The result compares the first time it was finished with the due date then. Rework after
+  that isn't a missed date, so reopening clears the date and the next one is a new agreement.
 
 ### Planned and actual
 

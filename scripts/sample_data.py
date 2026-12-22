@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
-from worklog import clock, data, entries, plans
+from worklog import cards, clock, data, entries, plans
 
 DAY_STARTS = "04:00"
 DAYS = 5  # workdays before today, today included
@@ -77,6 +77,22 @@ LOG = [
     ("15:45", MORNING, APP, "typed", {"branch": "EX-15-export"}),
 ]
 
+# card, what happened, on which of the workdays, and the rest, with due dates as workdays too
+CARDS = [
+    ("EX-12", "add", 0, {"title": "Retry logic", "kind": "feature"}),
+    ("EX-12", "start", 0, {}),
+    ("EX-12", "estimate", 0, {"hours": 8, "draft": [5, 7, 10]}),
+    ("EX-12", "due", 0, {"date": 3}),
+    ("EX-15", "add", 0, {"title": "Export button", "kind": "feature"}),
+    ("EX-15", "start", 0, {}),
+    ("EX-15", "due", 0, {"date": 4}),
+    ("EX-12", "due", 1, {"date": 4, "why": "The retry delay needs its own fix.", "agreed": True}),
+    ("EX-20", "add", 2, {"title": "Login bug", "kind": "bug-fix"}),
+    ("EX-20", "start", 2, {}),
+    ("EX-15", "block", 2, {"why": "Waiting for the new icon."}),
+    ("EX-20", "close", 3, {}),
+]
+
 
 def workdays(today: date, count: int) -> list[date]:
     found = []
@@ -111,6 +127,11 @@ def make(root: Path, today: date) -> None:
         if number == 3:  # and one night ran past midnight
             late = str(Path(APP).expanduser())
             entries.add(root, "sample-late", "typed", late, at("00:20"), branch="EX-20-login")
+    for card, what, on, about in CARDS:
+        about = {
+            name: days[value] if name in ("date", "due") else value for name, value in about.items()
+        }
+        cards.record(root, card, what, days[on], clock.at(days[on], "16:30", DAY_STARTS), **about)
 
 
 if __name__ == "__main__":
