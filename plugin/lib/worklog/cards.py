@@ -43,14 +43,12 @@ REQUIRED: dict[str, dict[str, type]] = {
 OPTIONAL: dict[str, dict[str, type]] = {
     "add": {"kind": str},
     "edit": {"title": str, "kind": str},
-    "pause": {"told": date, "agreed": bool},
     "due": {"date": date, "told": date, "agreed": bool},  # no date: it isn't known yet
     "estimate": {"draft": list, "left": float},
     "note": {"text": str},  # without one, it's cleared
     "plan": {"start": date, "due": date, "deploy": date, "steps": list},
     "close": {"dropped": bool},
 }
-NOT_A_MOVE = "only a due date that moves takes `told` or `agreed`"
 CLEARABLE = {"start", "due", "deploy"}  # a plan's dates, which None clears
 
 
@@ -91,6 +89,7 @@ class Move:
     new: date | None
     why: str
     agreed: bool
+    paused: bool = False  # by a pause, which is someone else's call and so agreed
 
 
 @dataclass
@@ -371,9 +370,7 @@ def pause(card: Card, event: Event) -> None:
     end_stop(card, event.on)  # it can be blocked, and then set aside
     card.stops.append(Stop(event.on, event.why, paused=True))
     if card.due:
-        move(card, event, None)
-    elif event.about.keys() & {"told", "agreed"}:
-        raise CardError(NOT_A_MOVE)
+        move(card, event, None, paused=True)
 
 
 def resume(card: Card, event: Event) -> None:
@@ -411,17 +408,17 @@ def due(card: Card, event: Event) -> None:
             card.moves.append(replace(last, new=new, why=why, agreed=agreed))
         card.undated = False
     elif event.about.keys() & {"told", "agreed"}:
-        raise CardError(NOT_A_MOVE)
+        raise CardError("only a due date that moves takes `told` or `agreed`")
     card.due, card.due_set = new, event.on
     if new:
         card.plan.pop("due", None)  # the proposal is settled
 
 
-def move(card: Card, event: Event, new: date | None) -> None:
-    told, agreed = event.about.get("told", event.on), event.about.get("agreed", False)
+def move(card: Card, event: Event, new: date | None, paused: bool = False) -> None:
+    told, agreed = event.about.get("told", event.on), event.about.get("agreed", paused)
     if told < card.due_set:
         raise CardError(f"{told} is before that due date was set, on {card.due_set}")
-    card.moves.append(Move(event.on, told, card.due, new, event.why, agreed))
+    card.moves.append(Move(event.on, told, card.due, new, event.why, agreed, paused))
     card.due, card.undated = new, new is None
 
 

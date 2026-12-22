@@ -15,11 +15,11 @@ worklog card add CARD TITLE [--kind KIND]
 worklog card edit CARD [--title TITLE] [--kind KIND]
 worklog card start CARD
 worklog card block CARD       something's in the way; needs --why
-worklog card pause CARD       set aside for something else, which clears its due date; --why
+worklog card pause CARD       set aside on someone else's call, which clears its due date; --why
 worklog card resume CARD      after either
 worklog card due CARD DATE    or `none`, when a new date isn't known yet; a change needs --why
-    --agreed                  with due and pause: whoever is owed the date agreed to the change
-    --told DATE               with due and pause: when people heard, if that was another day
+    --agreed                  with due: whoever is owed the date agreed to the change
+    --told DATE               with due: when people heard, if that was another day
 worklog card estimate CARD HOURS [--draft LOW/LIKELY/HIGH] [--left HOURS]
 worklog card left CARD HOURS  the hours left
 worklog card plan CARD [--start DATE] [--due DATE] [--deploy DATE] [--step "DATE WHAT"]...

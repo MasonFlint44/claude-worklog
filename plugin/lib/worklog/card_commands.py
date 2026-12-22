@@ -19,7 +19,7 @@ COMMANDS: dict[str, tuple[list[str], set[str]]] = {
     "edit": ([], {"title", "kind"}),
     "start": ([], set()),
     "block": ([], set()),
-    "pause": ([], {"agreed", "told"}),
+    "pause": ([], set()),
     "resume": ([], set()),
     "due": (["date"], {"agreed", "told"}),
     "estimate": (["hours"], {"draft", "left"}),
@@ -241,8 +241,8 @@ def moved(config: Config, move: Move) -> str:
     else:
         notice = f"{working_days(worked(config, move.told, move.old))}' notice"
         notice = notice.replace("day' ", "day's ")
-    agreed = ", agreed" if move.agreed else ""
-    return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{agreed}: {move.why}"
+    how = ", after a pause" if move.paused else ", agreed" if move.agreed else ""
+    return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{how}: {move.why}"
 
 
 def estimated(card: Card) -> str:

@@ -141,10 +141,7 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, DUE, DUE], "already due 2026-03-18"),
         ([ADDED, DUE, ("due", 11, {"date": march(19)})], "needs a reason"),
         ([ADDED, ("due", 10, {"date": march(18), "agreed": True})], "only a due date that moves"),
-        (
-            [ADDED, STARTED, ("pause", 10, {"why": "x", "agreed": True})],
-            "only a due date that moves",
-        ),
+        ([ADDED, STARTED, ("pause", 10, {"why": "x", "agreed": True})], "`pause` has no agreed"),
         (
             [ADDED, DUE, ("due", 11, {"date": march(19), "why": "x", "told": march(21)})],
             "2026-03-21 hasn't come yet",
@@ -236,10 +233,22 @@ def test_a_cleared_date_and_the_next_one_are_one_move(root):
 
 
 def test_a_pause_clears_the_date_and_the_same_one_again_is_no_move(root):
-    card = happened(root, ADDED, STARTED, DUE, ("pause", 11, {"why": "outage", "agreed": True}))
+    card = happened(root, ADDED, STARTED, DUE, ("pause", 11, {"why": "outage"}))
     assert (card.due, card.moves[0].agreed) == (None, True)
     card = happened(root, ("resume", 12), ("due", 12, {"date": march(18)}))
     assert (card.due, card.moves) == (march(18), [])
+
+
+def test_a_date_moved_by_a_pause_counts_as_agreed(root, capsys):
+    pause = ("pause", 11, {"why": "outage"})
+    happened(root, ADDED, STARTED, DUE, pause, ("resume", 16))
+    (move,) = happened(root, ("due", 16, {"date": march(25)})).moves
+    assert (move.new, move.agreed, move.paused) == (march(25), True, True)
+    said = str(run(capsys, "show", "EX-1"))
+    assert "- Moved Wed 2026-03-11 from Wed 2026-03-18 to Wed 2026-03-25, " in said
+    assert "5 working days' notice, after a pause: outage" in said
+    move = happened(root, ("due", 17, {"date": march(27), "why": "x"})).moves[-1]
+    assert (move.agreed, move.paused) == (False, False)  # the next one is its own
 
 
 def test_the_result_is_from_the_first_time_it_was_finished(root):
@@ -494,7 +503,10 @@ def test_reopened_paused_and_undated_cards_say_so(root, capsys):
     assert "- Paused Thu 2026-03-19, and still is: outage" in said
     assert "- Its due date was Tue 2026-03-24; the new one isn't known." in said
     assert run(capsys, "list")[2] == "| EX-1 | Export | paused | not known |  |"
-    assert "from Tue 2026-03-24 with no new date yet, 3 working days' notice: outage" in str(said)
+    assert (
+        "from Tue 2026-03-24 with no new date yet, 3 working days' notice, after a pause: outage"
+        in str(said)
+    )
     said = run(capsys, "close", "EX-1", "--dropped", "--why", "no need")
     assert said[1] == "- Dropped Fri 2026-03-20."
     assert "isn't known" not in str(said)
@@ -657,10 +669,11 @@ def test_what_cannot_be_recorded_is_said(root, capsys, args, problem):
         ["add", "EX-1"],
         ["start", "EX-1", "now"],
         ["start", "EX-1", "--agreed"],
+        ["pause", "EX-1", "--agreed", "--why", "x"],
         ["start", "EX-1", "--on"],
         ["start", "EX-1", "--on", "2026-03-10", "--on", "2026-03-11"],
         ["start", "EX-1", "--soon"],
-        ["pause", "EX-1", "--why", "--agreed"],
+        ["due", "EX-1", "none", "--why", "--agreed"],
         ["block", "EX-1", "--why", "--on", "2026-03-10"],
         ["close", "EX-1", "--dropped", "--dropped"],
     ],

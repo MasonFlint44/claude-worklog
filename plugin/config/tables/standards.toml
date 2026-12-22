@@ -24,3 +24,8 @@ skills = ["daily-plan", "daily-wrap", "card-plan", "card-update"]
 on = false
 text = "Cards only move forward, except into Blocked, back from it to where they were, and when reopened after Done."
 skills = ["daily-wrap", "card-update"]
+
+[agreed-dates]
+on = false
+text = "When a due date moves, the new one is agreed with whoever is owed it. Ask the user whether it was, and record the answer."
+skills = ["daily-wrap", "card-plan", "card-update", "report"]
