@@ -29,7 +29,7 @@ REQUIRED: dict[str, dict[str, type]] = {
     "edit": {},
     "start": {},
     "block": {"why": str},
-    "pause": {"why": str},
+    "pause": {"by": str, "why": str},
     "resume": {},
     "due": {},
     "estimate": {"hours": float},
@@ -49,6 +49,8 @@ OPTIONAL: dict[str, dict[str, type]] = {
     "plan": {"start": date, "due": date, "deploy": date, "steps": list},
     "close": {"dropped": bool},
 }
+ME = "me"  # who decided a pause, when it was the user
+NEEDS = {"why": "a reason", "by": "who decided it"}
 CLEARABLE = {"start", "due", "deploy"}  # a plan's dates, which None clears
 
 
@@ -75,8 +77,12 @@ class Stop:
 
     start: date
     why: str
-    paused: bool
+    by: str = ""  # who decided to pause it; blocked when there's nobody
     until: date | None = None
+
+    @property
+    def paused(self) -> bool:
+        return bool(self.by)
 
 
 @dataclass(frozen=True)
@@ -88,8 +94,9 @@ class Move:
     old: date
     new: date | None
     why: str
-    agreed: bool
-    paused: bool = False  # by a pause, which is someone else's call and so agreed
+    agreed: bool | None  # None when nobody said
+    event: int  # the number of the last one that made it what it is
+    paused_by: str = ""  # who decided the pause it came from
 
 
 @dataclass
@@ -201,10 +208,12 @@ def record(
     what: str,
     on: date,
     now: datetime | None = None,
+    ask_agreed: bool = False,
     **about: Any,
 ) -> Card | None:
     """Record what happened to a card on that day, and give the card as it then stands: None
-    once an `undo` has taken back its `add`."""
+    once an `undo` has taken back its `add`. With `ask_agreed`, a move has to say whether the
+    new date was agreed."""
     now = now or clock.now()
     check(what, about)
     dates = [on, *(value for value in about.values() if isinstance(value, date))]
@@ -224,6 +233,12 @@ def record(
         number = max((event.number for event in events), default=0) + 1
         event = Event(number, now, what, on, about)
         after = replay(card_id, [*events, event])
+        for move in after.moves if after and ask_agreed else []:
+            if move.event == number and move.new and move.agreed is None:
+                raise CardError(
+                    f"was {move.new} agreed with whoever is owed it? Ask the user, and add"
+                    " --agreed or --not-agreed"
+                )
         files.append_lines(path, [row_of(event)])
         return after
 
@@ -243,7 +258,7 @@ def check(what: str, about: dict[str, Any]) -> None:
     kinds = {**REQUIRED[what], **OPTIONAL.get(what, {}), "why": str}
     for name in REQUIRED[what]:
         if about.get(name) in (None, ""):
-            raise CardError(f"`{what}` needs {'a reason' if name == 'why' else f'its {name}'}")
+            raise CardError(f"`{what}` needs {NEEDS.get(name, f'its {name}')}")
     for name, value in about.items():
         if name not in kinds:
             raise CardError(f"`{what}` has no {name}")
@@ -358,7 +373,7 @@ def block(card: Card, event: Event) -> None:
     still_open(card, event)
     if card.stopped:
         raise CardError(f"{card.id} is already {card.state}")
-    card.stops.append(Stop(event.on, event.why, paused=False))
+    card.stops.append(Stop(event.on, event.why))
 
 
 def pause(card: Card, event: Event) -> None:
@@ -368,9 +383,9 @@ def pause(card: Card, event: Event) -> None:
     if card.stopped and card.stopped.paused:
         raise CardError(f"{card.id} is already paused")
     end_stop(card, event.on)  # it can be blocked, and then set aside
-    card.stops.append(Stop(event.on, event.why, paused=True))
+    card.stops.append(Stop(event.on, event.why, event.about["by"]))
     if card.due:
-        move(card, event, None, paused=True)
+        move(card, event, None, event.about["by"])
 
 
 def resume(card: Card, event: Event) -> None:
@@ -404,8 +419,9 @@ def due(card: Card, event: Event) -> None:
         last = card.moves.pop()
         if new != last.old:  # or it's back to the same date, so nothing moved
             why = "; then ".join(filter(None, (last.why, event.why)))
-            agreed = last.agreed or event.about.get("agreed", False)
-            card.moves.append(replace(last, new=new, why=why, agreed=agreed))
+            agreed = event.about.get("agreed", last.agreed)
+            done = replace(last, new=new, why=why, agreed=agreed, event=event.number)
+            card.moves.append(done)
         card.undated = False
     elif event.about.keys() & {"told", "agreed"}:
         raise CardError("only a due date that moves takes `told` or `agreed`")
@@ -414,11 +430,15 @@ def due(card: Card, event: Event) -> None:
         card.plan.pop("due", None)  # the proposal is settled
 
 
-def move(card: Card, event: Event, new: date | None, paused: bool = False) -> None:
-    told, agreed = event.about.get("told", event.on), event.about.get("agreed", paused)
+def move(card: Card, event: Event, new: date | None, paused_by: str = "") -> None:
+    told = event.about.get("told", event.on)
+    # Someone else's pause is their delay to decide, so they've agreed to it.
+    agreed = event.about.get("agreed", True if paused_by not in ("", ME) else None)
     if told < card.due_set:
         raise CardError(f"{told} is before that due date was set, on {card.due_set}")
-    card.moves.append(Move(event.on, told, card.due, new, event.why, agreed, paused))
+    card.moves.append(
+        Move(event.on, told, card.due, new, event.why, agreed, event.number, paused_by)
+    )
     card.due, card.undated = new, new is None
 
 

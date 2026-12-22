@@ -58,7 +58,7 @@ def test_a_card_from_start_to_finish(root):
     assert happened(root, ADDED).state == "not started"
     assert happened(root, STARTED).state == "in progress"
     assert happened(root, ("block", 11, {"why": "access"})).state == "blocked"
-    assert happened(root, ("pause", 12, {"why": "an outage"})).state == "paused"
+    assert happened(root, ("pause", 12, {"by": "Sam", "why": "an outage"})).state == "paused"
     assert happened(root, ("resume", 16)).state == "in progress"
     card = happened(root, ("close", 17))
     assert card.state == "closed"
@@ -91,9 +91,14 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, STARTED, ("start", 11)], "was started on 2026-03-10"),
         ([ADDED, ("block", 9, {"why": "x"}), STARTED], "is blocked; resume it first"),
         ([ADDED, ("block", 9, {"why": "x"}), ("block", 10, {"why": "x"})], "already blocked"),
-        ([ADDED, ("pause", 10, {"why": "x"})], "hasn't started"),
+        ([ADDED, ("pause", 10, {"by": "Sam", "why": "x"})], "hasn't started"),
         (
-            [ADDED, STARTED, ("pause", 10, {"why": "x"}), ("pause", 11, {"why": "x"})],
+            [
+                ADDED,
+                STARTED,
+                ("pause", 10, {"by": "Sam", "why": "x"}),
+                ("pause", 11, {"by": "Sam", "why": "x"}),
+            ],
             "already paused",
         ),
         ([ADDED, STARTED, ("resume", 10)], "isn't blocked or paused"),
@@ -101,7 +106,10 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, ("close", 10), DUE], "reopen it first"),
         ([ADDED, ("close", 10), ("start", 11)], "reopen it first"),
         ([ADDED, ("close", 10), ("block", 11, {"why": "x"})], "reopen it first"),
-        ([ADDED, STARTED, ("close", 10), ("pause", 11, {"why": "x"})], "reopen it first"),
+        (
+            [ADDED, STARTED, ("close", 10), ("pause", 11, {"by": "Sam", "why": "x"})],
+            "reopen it first",
+        ),
         ([ADDED, ("close", 10), ("resume", 11)], "reopen it first"),
         ([ADDED, ("close", 10), ("estimate", 11, {"hours": 2})], "reopen it first"),
         ([ADDED, ("close", 10), ("left", 11, {"hours": 2})], "reopen it first"),
@@ -141,7 +149,11 @@ def test_what_happened_earlier_can_be_recorded_later(root):
         ([ADDED, DUE, DUE], "already due 2026-03-18"),
         ([ADDED, DUE, ("due", 11, {"date": march(19)})], "needs a reason"),
         ([ADDED, ("due", 10, {"date": march(18), "agreed": True})], "only a due date that moves"),
-        ([ADDED, STARTED, ("pause", 10, {"why": "x", "agreed": True})], "`pause` has no agreed"),
+        (
+            [ADDED, STARTED, ("pause", 10, {"by": "Sam", "why": "x", "agreed": True})],
+            "`pause` has no agreed",
+        ),
+        ([ADDED, STARTED, ("pause", 10, {"why": "x"})], "`pause` needs who decided it"),
         (
             [ADDED, DUE, ("due", 11, {"date": march(19), "why": "x", "told": march(21)})],
             "2026-03-21 hasn't come yet",
@@ -217,7 +229,7 @@ def test_the_first_date_is_agreed_and_a_later_one_is_a_move(root):
     assert (card.due, card.moves) == (march(18), [])
     about = {"date": march(23), "why": "access", "told": march(12), "agreed": True}
     (move,) = happened(root, ("due", 13, about)).moves
-    assert move == cards.Move(march(13), march(12), march(18), march(23), "access", True)
+    assert move == cards.Move(march(13), march(12), march(18), march(23), "access", True, 4)
 
 
 def test_a_cleared_date_and_the_next_one_are_one_move(root):
@@ -225,7 +237,7 @@ def test_a_cleared_date_and_the_next_one_are_one_move(root):
     card = happened(root, ("due", 12, {"why": "waiting to hear"}))
     assert (card.due, card.undated, card.moves[0].new) == (None, True, None)
     card = happened(root, ("due", 16, {"date": march(25)}))
-    assert (card.due, card.undated, card.moves[0].agreed) == (march(25), False, False)
+    assert (card.due, card.undated, card.moves[0].agreed) == (march(25), False, None)
     assert [(move.on, move.old, move.new) for move in card.moves] == [
         (march(12), march(18), march(25))
     ]
@@ -233,22 +245,85 @@ def test_a_cleared_date_and_the_next_one_are_one_move(root):
 
 
 def test_a_pause_clears_the_date_and_the_same_one_again_is_no_move(root):
-    card = happened(root, ADDED, STARTED, DUE, ("pause", 11, {"why": "outage"}))
+    card = happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
     assert (card.due, card.moves[0].agreed) == (None, True)
     card = happened(root, ("resume", 12), ("due", 12, {"date": march(18)}))
     assert (card.due, card.moves) == (march(18), [])
 
 
-def test_a_date_moved_by_a_pause_counts_as_agreed(root, capsys):
-    pause = ("pause", 11, {"why": "outage"})
-    happened(root, ADDED, STARTED, DUE, pause, ("resume", 16))
-    (move,) = happened(root, ("due", 16, {"date": march(25)})).moves
-    assert (move.new, move.agreed, move.paused) == (march(25), True, True)
-    said = str(run(capsys, "show", "EX-1"))
-    assert "- Moved Wed 2026-03-11 from Wed 2026-03-18 to Wed 2026-03-25, " in said
-    assert "5 working days' notice, after a pause: outage" in said
-    move = happened(root, ("due", 17, {"date": march(27), "why": "x"})).moves[-1]
-    assert (move.agreed, move.paused) == (False, False)  # the next one is its own
+AGREED = "[agreed-dates]\non = true\n"
+
+
+def turn_on_agreeing(root):
+    (root / "tables").mkdir()
+    (root / "tables" / "standards.toml").write_text(AGREED)
+
+
+def test_after_someone_elses_pause_the_date_counts_as_agreed(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
+    said = run(capsys, "resume", "EX-1", "--on", "2026-03-16")
+    assert "- Paused Wed 2026-03-11 to Mon 2026-03-16, by Sam: outage" in said
+    said = str(run(capsys, "due", "EX-1", "2026-03-25", "--on", "2026-03-16"))
+    assert "to Wed 2026-03-25, 5 working days' notice, after a pause by Sam: outage" in said
+    (move,) = cards.read(root, "EX-1", []).moves
+    assert (move.agreed, move.paused_by) == (True, "Sam")
+    run(capsys, "due", "EX-1", "2026-03-27", "--why", "x", "--not-agreed")
+    move = cards.read(root, "EX-1", []).moves[-1]
+    assert (move.agreed, move.paused_by) == (False, "")  # the next one is its own
+
+
+def test_a_new_date_can_be_not_agreed_after_someone_elses_pause(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE, ("pause", 11, {"by": "Sam", "why": "outage"}))
+    said = str(run(capsys, "due", "EX-1", "2026-03-25", "--not-agreed"))
+    assert "after a pause by Sam, not agreed: outage" in said
+
+
+def test_after_the_users_own_pause_it_has_to_be_said(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, STARTED, DUE)
+    run(capsys, "pause", "EX-1", "--by", "Me", "--why", "another card first", "--on", "2026-03-11")
+    before = (root / "cards" / "EX-1.jsonl").read_bytes()
+    problem = refused(capsys, "due", "EX-1", "2026-03-25")
+    assert "was 2026-03-25 agreed with whoever is owed it? Ask the user" in problem
+    assert (root / "cards" / "EX-1.jsonl").read_bytes() == before
+    said = run(capsys, "due", "EX-1", "2026-03-25", "--agreed")
+    assert "- Paused Wed 2026-03-11, and still is, by you: another card first" in said
+    assert "after a pause by you, agreed: another card first" in str(said)
+
+
+def test_a_move_has_to_say_whether_it_was_agreed_only_with_the_standard(root, capsys):
+    happened(root, ADDED, DUE)
+    said = str(run(capsys, "due", "EX-1", "2026-03-24", "--why", "x"))
+    assert "agreed" not in said
+    said = str(run(capsys, "due", "EX-1", "2026-03-25", "--why", "x", "--agreed"))
+    assert "agreed" not in said  # it's kept, for when the standard is on
+    turn_on_agreeing(root)
+    said = run(capsys, "note", "EX-1", "an earlier move without it stops nothing")
+    assert [line.count("agreed") for line in said if "Moved" in line] == [0, 1]
+    assert "agreed with whoever" in refused(capsys, "due", "EX-1", "2026-03-26", "--why", "x")
+    said = str(run(capsys, "due", "EX-1", "2026-03-26", "--why", "x", "--not-agreed"))
+    assert "notice, not agreed: x" in said
+    assert "not agreed: x" in run(capsys, "show", "EX-1")[-1]
+
+
+def test_a_cleared_date_is_asked_about_once_the_new_one_is_known(root, capsys):
+    turn_on_agreeing(root)
+    happened(root, ADDED, DUE)
+    run(capsys, "due", "EX-1", "none", "--why", "waiting to hear")
+    assert "agreed with whoever" in refused(capsys, "due", "EX-1", "2026-03-25")
+    run(capsys, "due", "EX-1", "2026-03-25", "--agreed")
+
+
+def test_the_same_date_again_and_a_first_one_are_not_asked_about(root, capsys):
+    turn_on_agreeing(root)
+    run(capsys, "add", "EX-1", "Export")
+    run(capsys, "start", "EX-1")
+    run(capsys, "due", "EX-1", "2026-03-25")
+    run(capsys, "pause", "EX-1", "--by", "me", "--why", "x")
+    run(capsys, "due", "EX-1", "2026-03-25")
+    assert cards.read(root, "EX-1", []).moves == []
 
 
 def test_the_result_is_from_the_first_time_it_was_finished(root):
@@ -427,8 +502,8 @@ def test_the_command_tells_a_cards_story(root, capsys):
         "- In progress, started Tue 2026-03-10: 9 working days (2 blocked or paused) so far.",
         "- Blocked Wed 2026-03-11 to Fri 2026-03-13: Access",
         "- Due Tue 2026-03-24.",
-        "- Moved Mon 2026-03-16 from Wed 2026-03-18 to Tue 2026-03-24, 3 working days' notice,"
-        " agreed: Access took days",
+        "- Moved Mon 2026-03-16 from Wed 2026-03-18 to Tue 2026-03-24, 3 working days' notice:"
+        " Access took days",
         "- Estimate 6 h, then 8 h (drafted as 4/6/9.5); 2.5 h left on Tue 2026-03-17.",
         "- Deploy day: Mon 2026-03-23",
         "- By Mon 2026-03-23: PR merged",
@@ -497,15 +572,15 @@ def test_reopened_paused_and_undated_cards_say_so(root, capsys):
         "- First finished Wed 2026-03-11, 5 working days early.",
         "- Reopened Tue 2026-03-17.",
     ]
-    happened(root, ("due", 17, {"date": march(24)}), ("pause", 19, {"why": "outage"}))
+    happened(root, ("due", 17, {"date": march(24)}), ("pause", 19, {"by": "Sam", "why": "outage"}))
     said = run(capsys, "show", "EX-1")
     assert said[1].startswith("- Paused, started")
-    assert "- Paused Thu 2026-03-19, and still is: outage" in said
+    assert "- Paused Thu 2026-03-19, and still is, by Sam: outage" in said
     assert "- Its due date was Tue 2026-03-24; the new one isn't known." in said
     assert run(capsys, "list")[2] == "| EX-1 | Export | paused | not known |  |"
     assert (
-        "from Tue 2026-03-24 with no new date yet, 3 working days' notice, after a pause: outage"
-        in str(said)
+        "from Tue 2026-03-24 with no new date yet, 3 working days' notice,"
+        " after a pause by Sam: outage" in str(said)
     )
     said = run(capsys, "close", "EX-1", "--dropped", "--why", "no need")
     assert said[1] == "- Dropped Fri 2026-03-20."
@@ -545,9 +620,9 @@ def test_a_start_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch):
     assert run(capsys, "show", "EX-1")[1].endswith("1 working day so far.")
 
 
-@pytest.mark.parametrize("what", ["block", "pause"])
-def test_a_stop_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch, what):
-    happened(root, ADDED, STARTED, (what, 20, {"why": "x"}))
+@pytest.mark.parametrize(("what", "about"), [("block", {}), ("pause", {"by": "me"})])
+def test_a_stop_that_is_tomorrow_here_still_shows(root, capsys, monkeypatch, what, about):
+    happened(root, ADDED, STARTED, (what, 20, {"why": "x", **about}))
     earlier = datetime.fromisoformat("2026-03-19T23:00:00").astimezone()
     monkeypatch.setattr(clock, "now", lambda: earlier)
     assert run(capsys, "show", "EX-1")[1].endswith("9 working days so far.")
@@ -669,7 +744,8 @@ def test_what_cannot_be_recorded_is_said(root, capsys, args, problem):
         ["add", "EX-1"],
         ["start", "EX-1", "now"],
         ["start", "EX-1", "--agreed"],
-        ["pause", "EX-1", "--agreed", "--why", "x"],
+        ["pause", "EX-1", "--by", "me", "--agreed", "--why", "x"],
+        ["due", "EX-1", "2026-03-24", "--agreed", "--not-agreed"],
         ["start", "EX-1", "--on"],
         ["start", "EX-1", "--on", "2026-03-10", "--on", "2026-03-11"],
         ["start", "EX-1", "--soon"],

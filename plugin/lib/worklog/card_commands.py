@@ -11,7 +11,7 @@ from worklog.cards import Card, CardError, Move
 from worklog.config import Config
 from worklog.dates import a_date, shown
 
-FLAGS = {"all", "agreed", "dropped"}
+FLAGS = {"all", "agreed", "not-agreed", "dropped"}
 REPEATED = {"step"}
 # Each command's arguments after the card, and its options besides --on and --why.
 COMMANDS: dict[str, tuple[list[str], set[str]]] = {
@@ -19,9 +19,9 @@ COMMANDS: dict[str, tuple[list[str], set[str]]] = {
     "edit": ([], {"title", "kind"}),
     "start": ([], set()),
     "block": ([], set()),
-    "pause": ([], set()),
+    "pause": ([], {"by"}),
     "resume": ([], set()),
-    "due": (["date"], {"agreed", "told"}),
+    "due": (["date"], {"agreed", "not-agreed", "told"}),
     "estimate": (["hours"], {"draft", "left"}),
     "left": (["hours"], set()),
     "plan": ([], {"start", "due", "deploy", "step"}),
@@ -57,12 +57,16 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             names, allowed = COMMANDS[command]
             if len(given) != len(names) or options.keys() - allowed - {"on", "why"}:
                 return None
+            if {"agreed", "not-agreed"} <= options.keys():
+                return None
             fields = fields_in(command, {**dict(zip(names, given, strict=True)), **options})
             if "kind" in fields and fields["kind"] not in config.rows("card-kinds"):
                 kinds = ", ".join(config.rows("card-kinds"))
                 raise CardError(f"there's no kind of card called {fields['kind']}, only {kinds}")
             on = fields.pop("on", None) or a_date()
-            after = cards.record(root, card_id, command, on, **fields)
+            after = cards.record(
+                root, card_id, command, on, ask_agreed=asks_agreed(config), **fields
+            )
             if after is None:
                 return [f"{card_id} isn't in worklog any more."]
             return [*about(config, after), *warnings(config, command, fields)]
@@ -107,6 +111,11 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
             if not text.isdecimal() or len(text) > 9:
                 raise CardError(f"{text!r} isn't an event's number")
             fields[name] = int(text)
+        elif name == "not-agreed":
+            fields["agreed"] = False
+        elif name == "by":
+            who = " ".join(text.split())
+            fields[name] = cards.ME if who.lower() == cards.ME else who
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
@@ -229,6 +238,7 @@ def stops(config: Config, card: Card) -> list[str]:
     return [
         f"{'Paused' if stop.paused else 'Blocked'} {shown(stop.start)}"
         + (f" to {shown(stop.until)}" if stop.until else ", and still is")
+        + (f", by {person(stop.by)}" if stop.paused else "")
         + f": {stop.why}"
         for stop in card.stops
     ]
@@ -241,8 +251,19 @@ def moved(config: Config, move: Move) -> str:
     else:
         notice = f"{working_days(worked(config, move.told, move.old))}' notice"
         notice = notice.replace("day' ", "day's ")
-    how = ", after a pause" if move.paused else ", agreed" if move.agreed else ""
+    how = f", after a pause by {person(move.paused_by)}" if move.paused_by else ""
+    theirs = move.paused_by not in ("", cards.ME)  # and so agreed, which goes without saying
+    if asks_agreed(config) and move.agreed is not None and not (theirs and move.agreed):
+        how += ", agreed" if move.agreed else ", not agreed"
     return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{how}: {move.why}"
+
+
+def person(name: str) -> str:
+    return "you" if name == cards.ME else name
+
+
+def asks_agreed(config: Config) -> bool:
+    return "agreed-dates" in config.rows("standards")
 
 
 def estimated(card: Card) -> str:
@@ -280,7 +301,7 @@ def said(name: str, value: Any) -> str:
     if value is None:
         return f"{name} cleared"
     if isinstance(value, bool):
-        return name if value else ""
+        return name if value else f"not {name}"
     if isinstance(value, date):
         return f"{name} {shown(value)}"
     if name == "steps":
