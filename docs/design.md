@@ -231,8 +231,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - A date has a `start_date`, and an `end_date` when it's longer than a day. Time off can be
   for part of one day, with a `start_time`, an `end_time` or both, which also covers
   finishing early once. The names say which are dates and which are times.
-- Dates that repeat are listed one by one. A change to a weekday or a date with any mistake
-  in it is said and left out whole, since half of one could make a wrong day.
+- Dates that repeat are listed one by one. A change to a weekday, a date or a kind of day
+  with any mistake in it is said and left out whole, since half of one could make a wrong
+  day.
 - `worklog dates` does the counting, so Claude doesn't. The days from one date to another
   leave out the first and include the last: the notice a change gives. It says what was
   left out and why, when an add-on that isn't on may have had dates, and when a date is past
