@@ -308,8 +308,8 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - A wait is saved only for what GitHub can't know, such as that someone was nudged, or that
   the user needs another team's PR. It can name its PR. Nothing closes it unseen: once the PR
   is merged or closed the list says so, and Claude closes it and does what was to come next.
-- Everything that needs GitHub, `daily-plan`, `daily-wrap`, `daily-standup` and `pr-review`,
-  reads it in the same place. When it can't be read, that's said.
+- Every skill that needs this list reads it in the same place. When GitHub can't be read,
+  that's said.
 
 ### Planned and actual
 
