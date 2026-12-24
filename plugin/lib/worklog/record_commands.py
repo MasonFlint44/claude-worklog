@@ -93,8 +93,17 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             after = records.record(root, config, kind, number, command, on, **fields)
             if after is None:
                 return [f"{records.NAMES[kind]} {number} isn't there any more.".capitalize()]
-            return about(config, after)
+            return [*about(config, after), *lost_end(after, command)]
     return None
+
+
+def lost_end(record: Record, command: str) -> list[str]:
+    if command != "change" or not record.before[-1].had_end or until(record):
+        return []
+    return [
+        "The one before had an end and this one has none; if it should, use"
+        f" `worklog decision edit {record.id} --until END`."
+    ]
 
 
 def read(root: Path, kind: str, problems: list[str]) -> list[Record]:

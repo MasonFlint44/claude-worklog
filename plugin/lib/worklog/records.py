@@ -109,6 +109,7 @@ class Before:
     text: str
     by: str
     on: date  # it changed
+    had_end: bool
 
 
 @dataclass
@@ -227,6 +228,8 @@ def record(
             if what == "change" and after.before[-1].text == about["text"]:
                 raise EventError(f"{number} already says that; `edit` corrects the rest")
             ends = end_of(root, after, problems)
+            if problems and about.keys() & ENDS:  # it could be over already
+                raise EventError("; ".join(problems))
             over = ends and (ends[0] < after.on or ends[0] == after.on == now.date())
             if over and about.keys() & ENDS:
                 raise EventError(
@@ -309,7 +312,8 @@ def apply(record: Record, event: Event) -> None:
     about = record.about
     match event.what:
         case "change":
-            record.before.append(Before(about["text"], about["by"], event.on))
+            had_end = bool(about.keys() & ENDS)
+            record.before.append(Before(about["text"], about["by"], event.on, had_end))
             record.on, record.why = event.on, event.why
             for name in ENDS:  # it was the old one's
                 about.pop(name, None)

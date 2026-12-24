@@ -152,8 +152,16 @@ def test_a_new_decision_has_an_end_of_its_own(root, capsys):
         "1. Excel (EX-1)",
         "- Decided Fri 2026-03-20 by Sam.",
         "- Until Fri 2026-03-20 it was: CSV only (by Sam)",
+        "The one before had an end and this one has none; if it should, use"
+        " `worklog decision edit 1 --until END`.",
     ]
     assert len(run(capsys, "decision", "list")) == 3
+    said = run(capsys, "decision", "edit", "1", "--until", "2026-04-01")
+    assert not any("The one before" in line for line in said)
+    said = run(capsys, "decision", "change", "1", "Text", "--by", "Sam", "--until", "2026-04-02")
+    assert not any("The one before" in line for line in said)
+    run(capsys, "decision", "undo", "1", "4", "--why", "x")
+    run(capsys, "decision", "undo", "1", "3", "--why", "x")
     # Nor does the old end come back when a change between them is undone.
     run(capsys, "decision", "change", "1", "Both", "--by", "Sam")
     said = run(capsys, "decision", "undo", "1", "2", "--why", "x")
@@ -246,6 +254,9 @@ def test_a_card_that_cannot_be_read_ends_nothing(root, capsys):
     out, err = capsys.readouterr()
     assert "| CSV only |" in out
     assert "couldn't read line 1" in err
+    add_it = ("decision", "add", "x", "--by", "Sam")
+    assert "couldn't read line 1" in refused(capsys, root, *add_it, "--until", "EX-1")
+    run(capsys, *add_it)
 
 
 def test_a_decision_is_kept_while_cards_are_migrated(root, capsys):

@@ -87,11 +87,12 @@ worklog one-on-one add WHO LINE...
                               what was said, a line for each thing
 worklog one-on-one note N LINE...
                               more of it
-worklog decision edit N       correct what it says: --text, --reason (why it was decided) and the
-                              options of add, where `none` clears one; for a wrong day, undo it
-                              and add it again
-worklog lesson edit N         the same, with --text and --not-general; --share replaces every place
-worklog track-record edit N   the same, with --text and --type
+worklog decision edit N       correct what it says: --text, --by, --reason (why it was decided),
+                              --until, --card, --link; `none` clears any but the first two. For
+                              a wrong day, undo it and add it again
+worklog lesson edit N         the same: --text, --general or --not-general, and the other options
+                              of add; --share replaces every place
+worklog track-record edit N   the same: --text, --type, --card, --link
 worklog decision show N       one of them, and what happened to it, by number
 worklog decision undo N E     take back its event E, recorded by mistake; needs --why
                               both also for lesson, track-record and one-on-one
