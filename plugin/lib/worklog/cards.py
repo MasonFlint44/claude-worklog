@@ -12,16 +12,16 @@ number, and both stay in the file.
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from worklog import clock, data, files
+from worklog.events import Event, Fields, check_dates, check_text, hours, row_of, undone_in
+from worklog.events import EventError as CardError
 
 CARD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # it names a file
-FARTHEST = timedelta(days=5 * 366)  # a date further off than this is a typo
 
 # Each event's own fields, the ones it has to have first. Any event can have a `why`.
 REQUIRED: dict[str, dict[str, type]] = {
@@ -52,24 +52,7 @@ OPTIONAL: dict[str, dict[str, type]] = {
 }
 USER = "user"  # who decided a pause, when it was them
 NEEDS = {"why": "a reason", "by": "who decided it"}
-CLEARABLE = {"start", "due", "deploy"}  # a plan's dates, which None clears
-
-
-class CardError(ValueError):
-    """It can't be recorded; the message says why."""
-
-
-@dataclass(frozen=True)
-class Event:
-    number: int
-    time: datetime
-    what: str
-    on: date
-    about: dict[str, Any]
-
-    @property
-    def why(self) -> str:
-        return self.about.get("why", "")
+FIELDS = Fields(REQUIRED, OPTIONAL, NEEDS, {"plan": {"start", "due", "deploy"}})
 
 
 @dataclass(frozen=True)
@@ -188,16 +171,11 @@ def find(root: Path, card_id: str, problems: list[str]) -> tuple[Path, str]:
 
 
 def event_in(row: dict[str, Any]) -> Event:
-    """A saved event. Raises when a field is missing or isn't what it should be. One that this
-    version doesn't know is left out, so a later version can add some."""
+    """A saved event. Raises when a field is missing or isn't what it should be."""
     what = row["what"]
     if type(row["number"]) is not int or what not in REQUIRED:
         raise TypeError
-    kinds = {**REQUIRED[what], **OPTIONAL.get(what, {}), "why": str}
-    about = {name: value for name, value in row.items() if name in kinds}
-    for name, value in about.items():
-        if kinds.get(name) is date and value is not None:
-            about[name] = date.fromisoformat(value)
+    about = FIELDS.about_in(row)
     if what == "plan" and "steps" in about:
         about["steps"] = [(date.fromisoformat(day), text) for day, text in about["steps"]]
     check(what, about)
@@ -220,12 +198,7 @@ def record(
     check(what, about)
     dates = [on, *(value for value in about.values() if isinstance(value, date))]
     dates += [day for day, _ in about.get("steps", [])]
-    for day in dates:
-        if abs(day - now.date()) > FARTHEST:
-            raise CardError(f"{day} is more than 5 years from now")
-    for day in filter(None, (on, about.get("told"))):
-        if day > now.date():
-            raise CardError(f"{day} hasn't come yet")
+    check_dates(now.date(), dates, (on, about.get("told")))
     with data.locked(root):
         problems: list[str] = []
         path, card_id = find(root, card_id, problems)
@@ -250,7 +223,7 @@ def record(
                 before = after
             had = {move.event for move in unanswered(before)}
             after.left_unanswered = [m for m in unanswered(after) if m.event not in had]
-        files.append_lines(path, [row_of(event)])
+        files.append_lines(path, [saved(event)])
         return after
 
 
@@ -259,34 +232,16 @@ def unanswered(card: Card | None) -> list[Move]:
     return [move for move in card.moves if move.new and move.agreed is None] if card else []
 
 
-def row_of(event: Event) -> dict[str, Any]:
-    row = {"time": event.time.isoformat(timespec="seconds"), "number": event.number}
-    row |= {"what": event.what, "on": event.on.isoformat()}
-    for name, value in event.about.items():
-        if name == "steps":
-            value = [[day.isoformat(), text] for day, text in value]
-        row[name] = value.isoformat() if isinstance(value, date) else value
+def saved(event: Event) -> dict[str, Any]:
+    row = row_of(event)
+    if "steps" in row:
+        row["steps"] = [[day.isoformat(), text] for day, text in row["steps"]]
     return row
 
 
 def check(what: str, about: dict[str, Any]) -> None:
     """Raise unless the event has the fields it needs, and they're what they should be."""
-    kinds = {**REQUIRED[what], **OPTIONAL.get(what, {}), "why": str}
-    for name in REQUIRED[what]:
-        if about.get(name) in (None, ""):
-            raise CardError(f"`{what}` needs {NEEDS.get(name, f'its {name}')}")
-    for name, value in about.items():
-        if name not in kinds:
-            raise CardError(f"`{what}` has no {name}")
-        if value is None and what == "plan" and name in CLEARABLE:
-            continue
-        if kinds[name] is float:
-            if not hours(value):
-                raise CardError(f"{name} has to be hours, such as 6 or 2.5")
-        elif type(value) is not kinds[name]:
-            raise CardError(f"{name} can't be {value!r}")
-        elif kinds[name] is str:
-            check_text(name, value)
+    FIELDS.check(what, about)
     draft = about.get("draft")
     if draft is not None and not (len(draft) == 3 and all(map(hours, draft))):
         raise CardError("a draft is three numbers of hours: low, likely and high")
@@ -294,25 +249,6 @@ def check(what: str, about: dict[str, Any]) -> None:
         raise CardError("a draft goes from low to high")
     for step in about.get("steps", []):
         check_text("a step", step[1])
-
-
-def check_text(name: str, value: Any) -> None:
-    """Raise unless it's a line of text that can be printed: one that can't would break every
-    command that shows the card, and its history always will."""
-    if type(value) is not str or not value.strip():
-        raise CardError(f"{name} can't be empty")
-    if value.splitlines() != [value]:
-        raise CardError(f"{name} has to be one line")
-    if any(unicodedata.category(character) == "Cc" for character in value):
-        raise CardError(f"{name} has control characters")
-    try:
-        value.encode()
-    except UnicodeEncodeError:
-        raise CardError(f"{name} has characters that aren't text") from None
-
-
-def hours(value: Any) -> bool:
-    return type(value) in (int, float) and 0 <= value <= 10_000  # and so not nan
 
 
 def replay(card_id: str, events: list[Event]) -> Card | None:
@@ -339,25 +275,6 @@ def replay(card_id: str, events: list[Event]) -> Card | None:
                 f"that doesn't fit event {event.number} ({event.what}, {event.on}): {error}"
             ) from None
     return card
-
-
-def undone_in(events: list[Event]) -> set[int]:
-    undone: set[int] = set()
-    known: dict[int, Event] = {}
-    for event in events:
-        if event.what == "undo":
-            target = event.about["event"]
-            if target not in known:
-                raise CardError(f"there's no event {target} to undo")
-            if known[target].what == "undo":
-                raise CardError(f"event {target} is an undo; record what it took back again")
-            if target in undone:
-                raise CardError(f"event {target} is already undone")
-            undone.add(target)
-        if event.number in known:
-            raise CardError(f"there are two events numbered {event.number}")
-        known[event.number] = event
-    return undone
 
 
 # ---- what each event does ----

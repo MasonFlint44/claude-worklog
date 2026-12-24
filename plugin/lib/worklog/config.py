@@ -44,6 +44,7 @@ SKILLS = {
     "deploy",
     "pr-review",
     "create-pr",
+    "fix-findings",
     "report",
 }
 
@@ -67,6 +68,7 @@ REQUIRED = {
     "weekdays": {"starts": Time, "ends": Time},
     "day-kinds": {"text": str},
     "calendar": {"kind": str, "start_date": date},
+    "wait-types": {"name": str, "text": str},
 }
 OPTIONAL = {
     "standards": {"skills": list, "statuses": list},
@@ -77,8 +79,10 @@ OPTIONAL = {
     "weekdays": {},
     "day-kinds": {"works": bool, "cards": bool, "releases": bool, "risky_releases": bool},
     "calendar": {"end_date": date, "start_time": Time, "end_time": Time},
+    "wait-types": {"first_nudge": int, "later_nudges": int, "how": str},
 }
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+MOST_WAIT = 250  # working days before a nudge, about a year
 ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 FIELD = re.compile(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}")  # in a standard's text: {{kept}} or {filled}
 
@@ -347,6 +351,8 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
                 config.problems.append(f"{where} has no field called {name}")
             elif not fits(value, kinds[name]):
                 config.problems.append(f"{where}: {name} has to be {named(kinds[name])}")
+            elif table == "wait-types" and kinds[name] is int and not 1 <= value <= MOST_WAIT:
+                config.problems.append(f"{where}: {name} has to be from 1 to {MOST_WAIT}")
             else:
                 good[name] = value
         if not old and not good.keys() >= REQUIRED[table].keys():

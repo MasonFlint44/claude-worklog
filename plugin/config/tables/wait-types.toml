@@ -1,0 +1,38 @@
+# Kinds of wait, and how long to give each before a nudge, in working days: `first_nudge`
+# counts from when it was asked, and `later_nudges` from the last nudge. Without
+# `later_nudges` the first is used, and without either each wait's date is set by hand.
+# `how` is what to do when a nudge is due.
+
+[review]
+name = "Review"
+text = "Someone looking over a pull request, a document or a design."
+first_nudge = 1
+later_nudges = 1
+how = "Ask again where the review was asked for, naming the reviewer. After that, ask who else could do it."
+
+[team]
+name = "Another team"
+text = "Work, access or an answer from another team."
+first_nudge = 3
+later_nudges = 3
+how = "Ask again where it was asked, naming someone. After that, ask the user's manager who can help."
+
+[stakeholder]
+name = "Stakeholder"
+text = "A decision, an answer or a sign-off from whoever the work is for."
+first_nudge = 1
+later_nudges = 1
+how = "Ask again where the work is discussed, naming who it's waiting on."
+
+[manager]
+name = "Manager"
+text = "An answer or a decision from the user's manager."
+first_nudge = 5
+later_nudges = 5
+how = "Bring it up at the next 1:1, or send a message when that's further off."
+
+[other]
+name = "Other"
+text = "Anything else."
+first_nudge = 3
+later_nudges = 3

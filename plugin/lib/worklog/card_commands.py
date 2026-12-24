@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from worklog import cards, data, days
+from worklog.arguments import one_line, parse
 from worklog.cards import Card, CardError, Move
 from worklog.config import Config
 from worklog.dates import a_date, shown
@@ -31,6 +32,7 @@ COMMANDS: dict[str, tuple[list[str], set[str]]] = {
     "reopen": ([], set()),
     "undo": (["event"], set()),
 }
+OPTIONS = {"on", "why"}.union(*(options for _, options in COMMANDS.values())) - FLAGS
 CLEARS = {"due": "date", "note": "text"}  # without it, the event clears what was there
 DATES = {"date", "told", "start", "due", "deploy", "on"}
 
@@ -38,7 +40,7 @@ DATES = {"date", "told", "start", "due", "deploy", "on"}
 def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> list[str] | None:
     """The lines to print, or None when that's not how the command is used. What couldn't be
     read goes in `problems`."""
-    parsed = parse(args)
+    parsed = parse(args, OPTIONS, FLAGS, REPEATED)
     if parsed is None:
         return None
     match parsed:
@@ -78,29 +80,6 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
     return None
 
 
-def parse(args: list[str]) -> tuple[list[str], dict[str, Any]] | None:
-    """What was given, and the options by name; None when one is unknown, has no value or
-    comes twice."""
-    known = {"on", "why"}.union(*(options for _, options in COMMANDS.values()))
-    given: list[str] = []
-    options: dict[str, Any] = {}
-    waiting = iter(args)
-    for arg in waiting:
-        name = arg[2:]
-        if not arg.startswith("--"):
-            given.append(arg)
-        elif name in FLAGS and name not in options:
-            options[name] = True
-        elif name in known - FLAGS and (name in REPEATED or name not in options):
-            value = next(waiting, None)
-            if value is None or (value[:2] == "--" and value[2:] in known | FLAGS):
-                return None  # its value was left out
-            options[name] = [*options.get(name, []), value] if name in REPEATED else value
-        else:
-            return None
-    return given, options
-
-
 def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
     """The event's fields, from the text they were given as."""
     fields: dict[str, Any] = {}
@@ -119,12 +98,12 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
         elif name == "not-agreed":
             fields["agreed"] = False
         elif name == "by":
-            who = " ".join(text.split())
+            who = one_line(text)
             fields[name] = cards.USER if who.lower() in THE_USER else who
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
-            fields[name] = " ".join(text.split()) if isinstance(text, str) else text
+            fields[name] = one_line(text) if isinstance(text, str) else text
     if command == "due" and fields["date"] is None:
         del fields["date"]
     if command == "note" and fields["text"] == "none":
@@ -144,7 +123,7 @@ def a_step(text: str) -> tuple[date, str]:
     day, _, what = text.partition(" ")
     if not what.strip():
         raise CardError(f"{text!r} isn't a step, such as '2027-01-12 PR ready'")
-    return a_date(day), " ".join(what.split())
+    return a_date(day), one_line(what)
 
 
 def unanswered(card: Card) -> list[str]:

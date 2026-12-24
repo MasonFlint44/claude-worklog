@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from worklog import card_commands, cards, cli, clock, config, data
+from worklog import card_commands, cards, cli, clock, config, data, events
 
 
 @pytest.fixture
@@ -727,7 +727,7 @@ def test_what_was_cleared_is_said(root, capsys):
 
 
 def test_the_edges_of_what_is_allowed(root):
-    far = march(20) + cards.FARTHEST
+    far = march(20) + events.FARTHEST
     card = happened(root, ADDED, ("due", 10, {"date": march(10)}), ("plan", 10, {"deploy": far}))
     assert (card.due, card.plan["deploy"]) == (march(10), far)
     assert happened(root, ("estimate", 10, {"hours": 10_000})).estimates[0][1] == 10_000
