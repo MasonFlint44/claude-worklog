@@ -230,7 +230,7 @@ def check_order(item: FollowUp, what: str, on: date, about: dict[str, Any]) -> N
     """Raise when something later has a date that follows from what this would change, once the
     item has had a pattern. Left in the wrong round, it could hide one that's due."""
     standing = [event for event in item.events if event.number not in item.undone]
-    if not any(event.about.get("repeat") for event in standing):
+    if not (about.get("repeat") or any(event.about.get("repeat") for event in standing)):
         return
     dated = [event for event in standing if event.what in DATED or "repeat" in event.about]
     if what == "undo":

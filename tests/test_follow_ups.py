@@ -413,6 +413,15 @@ def test_undoing_a_move_waits_for_a_pattern_set_from_it(root, capsys):
     assert "event 3 (edit" in refused(capsys, root, *undo)
 
 
+def test_a_first_pattern_cannot_go_behind_a_move(root, capsys):
+    run(capsys, "action", "add", "x", "2026-03-19", "--on", "2026-03-13")
+    run(capsys, "action", "move", "1", "2026-04-09", "--why", "x")
+    repeat = ("action", "edit", "1", "--repeat", "month")
+    assert "event 2 (move" in refused(capsys, root, *repeat, "--on", "2026-03-18")
+    run(capsys, *repeat)
+    run(capsys, "follow-ups", "undo", "1", "3", "--why", "x")
+
+
 def test_one_done_before_it_was_added_can_be_recorded(root, capsys):
     run(capsys, "action", "add", "x", "2026-03-20", "--repeat", "week")
     run(capsys, "action", "done", "1", "--on", "2026-03-19")
