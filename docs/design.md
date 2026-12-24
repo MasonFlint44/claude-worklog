@@ -49,9 +49,10 @@ Principles:
   entries/<date>/<session>.jsonl         the log itself
   plans/<workday>.jsonl                  day plans
   cards/<card>.jsonl                     what happened to each card
+  follow-ups/follow-ups.jsonl            waits and action items
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
-  ledgers/                               what's worked out or agreed: time, follow-ups
+  ledgers/                               what's worked out: time
   reference/                             people, project notes
   ```
 
@@ -153,7 +154,7 @@ Three sources, each doing what it's best at:
   starts with `<task-notification>`, a subagent's or another session's message with
   `<agent-message`. A scheduled or `/loop` prompt arrives as plain text; it's found
   afterwards from the transcript's origin field, the one thing worklog reads there.
-- **The action hook** records what got done through Claude: commits, PRs opened and
+- **The action hook** records what got done through Claude: commits, PRs opened, marked ready and
   merged, reviews posted, card comments and moves, messages sent, deploys. The tool
   names it matches are a table add-ons extend. The board as worklog knows it is the last
   read saved plus the card changes recorded since, so Claude's own changes show at once
@@ -195,6 +196,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 
 - Time goes to the session the user typed in last. Finishing something stops only its
   own session; lunch, breaks, meetings and the end of the day stop all of them.
+- Lunch or a break ends at the user's next message. A meeting doesn't: people type during
+  meetings, and Claude notes a start whenever something new begins. It ends when the user says
+  so or, without that, at its planned end. With neither, the wrap asks.
 - A session idle past a limit stops counting; after the day's end a shorter silence
   stops the clock.
 - Categories, chosen by the first rule that fits:
@@ -273,6 +277,40 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - The result compares the first time it was finished with the due date then. Rework after
   that isn't a missed date, so reopening clears the date and the next one is a new agreement.
 
+### Follow-ups
+
+- A **wait** is something someone else owes the user. An **action item** is something the user
+  does by a date. Both are numbered from one list, and what happened to each is saved once and
+  only added to, like a card's.
+- When to nudge is worked out: so many working days after the last ask or nudge, by the wait's
+  type. The types are a table, with separate numbers for the first nudge and the ones after it.
+  A type can have no numbers, when each wait's date is set by hand.
+- An earlier date can always be set by hand, when something depends on the answer. A later one
+  needs a reason, so a list can't be cleared by pushing dates back. A nudge starts the count
+  again.
+- A question that hasn't been sent yet is a wait with a date to send it by. The count starts
+  once it's sent.
+- Before a nudge or a late question is drafted, Claude looks for an answer: where it was asked,
+  the card or pull request, and a search for the subject since then. `worklog follow-ups` says
+  so beside what's due, so every skill that uses the list does it.
+- An action item has one date, never a condition, and moving it needs a reason. One that
+  repeats stays open: when it's done, or skipped with a reason, it gets its next date by its
+  pattern, which moving it once doesn't change. Dates already missed aren't made up.
+- The sweep is over when nothing is due today or earlier.
+
+### Pull requests
+
+- GitHub knows which of the user's pull requests are open, whose move each one is and when
+  they merged, so worklog reads that and saves no copy, which would have to be kept matching.
+- A review on the user's own ready PR is due a nudge by the same numbers as a wait, from when
+  it was marked ready or a review was last asked for. A draft isn't out with anyone, so it's
+  the user's move. So is a PR with feedback not answered yet, or ready to merge.
+- A wait is saved only for what GitHub can't know, such as that someone was nudged, or that
+  the user needs another team's PR. It can name its PR. Nothing closes it unseen: once the PR
+  is merged or closed the list says so, and Claude closes it and does what was to come next.
+- Everything that needs GitHub, `daily-plan`, `daily-wrap`, `daily-standup` and `pr-review`,
+  reads it in the same place. When it can't be read, that's said.
+
 ### Planned and actual
 
 - Actual time, in every category, comes from the entries, whether or not there was a plan.
@@ -296,7 +334,7 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
   standards that are on and apply to it.
 - Standards reach Claude only in worklog's skills, and most work happens outside them. So
   a standard the user needs kept everywhere has a check that a hook enforces. There's one
-  so far, off by default (see Reviewed before a PR opens).
+  so far, off by default (see Reviewed before a PR is ready).
 - Every layer has the same files: `settings.toml`, and `tables/<table>.toml` with a section
   per row. An add-on and the user write only what they change. The reason for a change is
   a comment, and git has its date.
@@ -321,25 +359,33 @@ guess types (YAML reads `12:40` as 760 and `no` as false).
 Setup shows the main settings with their defaults and asks, with an "accept all
 defaults" option.
 
-### Reviewed before a PR opens
+### Reviewed before a PR is ready
 
-A written rule wasn't enough: Claude opened PRs without the review it was told to do. With
-this standard on, there's one way to open a PR, and it includes the review.
+Marking a pull request ready is what tells people about it, so that's the point the review
+comes before. A written rule wasn't enough: Claude opened PRs without the review it was told to
+do. With this standard on, there's one way to get a PR ready, and it includes the review.
 
-- `create-pr` reviews the branch with `pr-review`, fixes what must be fixed, and opens the
-  PR. The review is recorded in the log, with the commit it covers, once nothing is left to
-  fix.
-- A hook stops any other way of opening one: `gh pr create`, or a connector's tool for it,
-  from the action hook's table. It also stops one whose commit isn't the reviewed one, or
-  that has changes not committed, which the review would have missed.
+- Three skills, one job each. `pr-review` finds problems and never changes code.
+  `fix-findings` fixes or answers them, whoever found them. `create-pr` opens the PR, runs the
+  other two on it, and marks it ready when the user says so, after reading it themselves.
+- A PR opens as a draft. That's a setting, since not everyone wants the step, and GitHub doesn't
+  offer drafts for every private repository. Without it, the review comes before the PR opens.
+- The review is recorded in the log, with the commit it covers, once nothing is left to fix.
+- Findings on the user's own PR stay in the chat. On a PR others can see, the user reads the
+  fixes and the replies before they go out, and one yes covers both.
+- A hook stops any other way of opening a PR or marking one ready: `gh pr create`, `gh pr ready`,
+  or a connector's tool for it, from the action hook's table. It also stops one whose commit
+  isn't the reviewed one, or that has changes not committed, which the review would have missed.
+  A draft needs no review to open.
 - Only the user can skip the review, for one PR, by answering a prompt. In a session that
   skips prompts, it's refused.
 - It's the one hook that blocks on purpose. When it can't tell, it refuses a command that
-  may open a PR and says the hook needs fixing; letting it through would bring back what it
-  stops. It isn't run in ignored folders, or before worklog is set up.
+  may open a PR or mark one ready, and says the hook needs fixing; letting it through would
+  bring back what it stops. It isn't run in ignored folders, or before worklog is set up.
 - It stops forgetting, not working around it on purpose: a script can still open a PR.
 - The log shows which PRs were reviewed first and which weren't, so the weekly wrap and the
   report can say whether the standard holds.
+- That every review comment is answered before a merge is a standard of its own.
 
 ## Add-ons
 
@@ -362,7 +408,8 @@ it's still listed.
 
 Run by Claude when they fit: `daily-plan`, `daily-wrap`, `daily-standup`,
 `weekly-wrap`, `card-plan`, `card-update`, `meeting-prep`, `meeting-debrief`,
-`time-off`, `deploy-prep`, `deploy`, `pr-review`, `create-pr`, `report`.
+`time-off`, `deploy-prep`, `deploy`, `pr-review`, `create-pr`,
+`fix-findings`, `report`.
 
 Run only when the user types them (`disable-model-invocation`, so they cost no context):
 `setup`, `doctor`, `migrate`, `settings`, `logging`, `log`.
