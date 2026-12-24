@@ -143,6 +143,67 @@ def test_a_mistyped_day_is_not_something_that_happens(root, capsys):
     assert "'2026-02-30' isn't a date" in problem
 
 
+def test_a_decision_cannot_be_over_before_it_was_made(root, capsys, monkeypatch):
+    run(capsys, "card", "add", "EX-1", "Export")
+    decide(capsys, "--until", "EX-1")
+    run(capsys, "card", "close", "EX-1", "--on", "2026-03-12")
+    over = "it would be over before 2026-03-20, when it was decided: EX-1 was closed on 2026-03-12"
+    change = ("decision", "change", "1", "Excel", "--by", "Sam")
+    assert over in refused(capsys, root, *change)
+    add_it = ("decision", "add", "Excel", "--by", "Sam")
+    assert over in refused(capsys, root, *add_it, "--until", "EX-1")
+    run(capsys, *add_it)
+    assert over in refused(capsys, root, "decision", "edit", "2", "--until", "EX-1")
+    said = run(capsys, *change, "--until", "none")
+    assert not any("Ended" in line for line in said)
+    # One that's written down late can be over already, and what it says can still be corrected.
+    said = decide(capsys, "--until", "EX-1")
+    assert said[2] == "- Ended Thu 2026-03-12: EX-1 was closed"
+    said = decide(capsys, "--until", "EX-1", on="2026-03-12")  # and one from that day
+    assert said[2] == "- Ended Thu 2026-03-12: EX-1 was closed"
+    run(capsys, "card", "undo", "EX-1", "2", "--why", "x")
+    run(capsys, "card", "close", "EX-1", "--on", "2026-03-09")
+    assert run(capsys, "decision", "edit", "3", "--text", "CSV")[0] == "3. CSV"
+
+
+def test_a_decision_can_be_for_one_day(root, capsys):
+    assert (
+        "In force until Fri 2026-03-20"
+        in decide(capsys, "--until", "2026-03-20", on="2026-03-20")[2]
+    )
+
+
+def test_an_edit_corrects_the_reason_for_a_decision(root, capsys):
+    decide(capsys, "--why", "x")
+    assert run(capsys, "decision", "edit", "1", "--text", "CSV")[2] == "- Why: x"
+    assert run(capsys, "decision", "edit", "1", "--why", "It's enough.")[2] == "- Why: It's enough."
+    add(capsys, "lesson")
+    said = run(capsys, "lesson", "edit", "1", "--changed", "A test", "--why", "It's in.")
+    assert not any("It's in." in line for line in said)
+
+
+def test_an_end_is_within_five_years(root, capsys):
+    args = ("decision", "add", "x", "--by", "Sam", "--until", "2036-01-01")
+    assert "more than 5 years" in refused(capsys, root, *args)
+
+
+def test_the_ones_that_have_ended_come_last(root, capsys):
+    for _ in range(3):
+        decide(capsys)
+    run(capsys, "decision", "end", "1", "--why", "x")
+    said = run(capsys, "decision", "list", "--all")[2:]
+    assert [line[2] for line in said] == ["2", "3", "1"]
+
+
+def test_a_card_two_decisions_wait_for_is_said_once(root, capsys):
+    run(capsys, "card", "add", "EX-1", "Export")
+    decide(capsys, "--until", "EX-1")
+    decide(capsys, "--until", "EX-1")
+    (root / "cards" / "EX-1.jsonl").write_text("nonsense\n")
+    assert cli.main(["decision", "list"]) == 1
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
 def test_one_end_takes_the_place_of_another(root, capsys):
     decide(capsys, "--until", "2026-04-01")
     said = run(capsys, "decision", "edit", "1", "--until", "the pilot is over")
@@ -219,6 +280,13 @@ def test_a_change_can_be_undone_after_another(root, capsys):
     assert said[2:] == ["- Until Fri 2026-03-20 it was: CSV (by Sam)"]
 
 
+def test_a_change_there_and_back_can_be_undone(root, capsys):
+    decide(capsys)
+    run(capsys, "decision", "change", "1", "Excel", "--by", "Sam")
+    run(capsys, "decision", "change", "1", "CSV only", "--by", "Sam")
+    assert run(capsys, "decision", "undo", "1", "2", "--why", "x")[0] == "1. CSV only"
+
+
 # ---- lessons ----
 
 
@@ -250,6 +318,8 @@ def test_a_lesson_that_will_not_be_shared(root, capsys):
     add(capsys, "lesson", "--share", "retro")
     said = run(capsys, "lesson", "edit", "1", "--share", "none", "--why", "Everyone knows.")
     assert "share" not in "".join(said)
+    run(capsys, "lesson", "edit", "1", "--changed", "A test")
+    assert "Nothing has changed" in run(capsys, "lesson", "edit", "1", "--changed", "none")[3]
 
 
 def test_a_lesson_needs_what_happened_unless_it_is_general(root, capsys):
@@ -311,6 +381,13 @@ def test_a_type_that_is_not_there(root, capsys):
     assert "no type nope" in refused(capsys, root, "track-record", "edit", "1", "--type", "nope")
 
 
+def test_a_type_that_is_off_takes_nothing_new(root, capsys):
+    (root / "tables").mkdir()
+    (root / "tables" / "track-record.toml").write_text("[quality]\non = false\n")
+    problem = refused(capsys, root, "track-record", "add", "quality", "x")
+    assert "no type quality, only shipped, dates" in problem
+
+
 def test_a_type_that_is_gone_still_shows(root, capsys):
     tables = root / "tables"
     tables.mkdir()
@@ -331,6 +408,9 @@ def test_a_one_on_one(root, capsys):
     assert said == ["1. 1:1 with Robin, Tue 2026-03-10", "- Liked it", "- More tests"]
     said = run(capsys, "one-on-one", "note", "1", "Out in May")
     assert said[3:] == ["- Out in May"]
+    happened = run(capsys, "one-on-one", "show", "1")[-2:]
+    assert "lines Liked it; More tests (recorded" in happened[0]
+    assert happened[1] == "2. Fri 2026-03-20 note, lines Out in May"
     assert run(capsys, "one-on-one", "undo", "1", "2", "--why", "x")[2:] == ["- More tests"]
 
 
@@ -347,6 +427,9 @@ def test_the_latest_one_on_one_is_first(root, capsys):
         "| 3 | robin | Tue 2026-03-17 | 1 |",
         "| 1 | Robin | Tue 2026-03-10 | 1 |",
     ]
+    assert "characters that aren't text" in refused(
+        capsys, root, "one-on-one", "list", "--with", "\udce9"
+    )
     assert run(capsys, "one-on-one", "list", "--with", "Ada") == ["There are no 1:1s with Ada yet."]
 
 
@@ -400,6 +483,7 @@ def test_what_added_it_is_undone_last(root, capsys, kind):
     [gone] = run(capsys, *undo)
     assert gone.endswith("1 isn't there any more.")
     assert "there's no" in refused(capsys, root, kind, "show", "1")
+    assert "adding 1 was undone, so add a new one" in refused(capsys, root, kind, *more)
 
 
 @KINDS
@@ -417,7 +501,8 @@ def test_an_edit_corrects_one_field_and_leaves_the_rest(root, capsys, kind):
     said = run(capsys, kind, "edit", "1", "--link", "none", "--card", "none")
     assert said[0] == "1. New"
     assert not any("Link" in line for line in said)
-    assert "something to change" in refused(capsys, root, kind, "edit", "1", "--why", "x")
+    because = () if kind == "decision" else ("--why", "x")
+    assert "something to change" in refused(capsys, root, kind, "edit", "1", *because)
 
 
 @pytest.mark.parametrize("link", ["example.com", "ftp://example.com", "https://a b"])
@@ -508,6 +593,15 @@ def test_a_history_that_does_not_fit_is_said(root, capsys):
     path.write_text(json.dumps({**row, "what": "end", "why": "x"}) + "\n")
     assert cli.main(["decision", "list"]) == 1
     assert "decisions.jsonl: 1: what added it is missing" in capsys.readouterr().err
+
+
+def test_an_undo_of_something_later_is_said(root, capsys):
+    decide(capsys)
+    run(capsys, "decision", "undo", "1", "1", "--why", "x")
+    path = root / "records" / "decisions.jsonl"
+    path.write_text(path.read_text().replace('"number": 2', '"number": 0'))
+    assert cli.main(["decision", "show", "1"]) == 1
+    assert "event 0 undoes a later one" in capsys.readouterr().err
 
 
 def test_a_broken_one_on_one_does_not_stop_another(root, capsys):

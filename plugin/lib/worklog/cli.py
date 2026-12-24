@@ -63,8 +63,8 @@ worklog decision list [--all] the decisions in force, or every one
 worklog decision add TEXT --by WHO
                               WHO made it (`user` for the user); look in the list first, since
                               one that replaces another is a change to it
-    --until END               a date, that day included; a card, until it's closed; or what has
-                              to happen
+    --until END               a date, that day included; a card in worklog, until it's closed;
+                              or what has to happen
     --card CARD, --link URL   with add and change
 worklog decision change N TEXT --by WHO
                               what was decided instead; the options of add, kept if not given
@@ -86,12 +86,15 @@ worklog one-on-one add WHO LINE...
                               what was said, a line for each thing
 worklog one-on-one note N LINE...
                               more of it
-worklog decision edit N       correct what it says: --text and the options of add, where `none`
-                              clears one; also for lesson (--not-general) and track-record
+worklog decision edit N       correct what it says: --text, --why and the options of add, where
+                              `none` clears one; for a wrong day, undo it and add it again
+worklog lesson edit N         the same, with --not-general; --share replaces every place
+worklog track-record edit N   the same, with --type
 worklog decision show N       one of them, and what happened to it, by number
 worklog decision undo N E     take back its event E, recorded by mistake; needs --why
                               both also for lesson, track-record and one-on-one
-    --on DATE, --why REASON   with any that records something but edit, which has no date
+    --why REASON              with any that records something
+    --on DATE                 with those too, except edit, which has no date
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago

@@ -1,4 +1,4 @@
-"""What happened to a card or a follow-up: events, one to a line, and only ever added to.
+"""What happened to a card, a follow-up or a record: events, one to a line, and only ever added to.
 
 Each has a `number`, the `time` it was recorded and `on`, the day it happened, which can be
 earlier. A wrong one is taken back by an `undo` that names its number, and both stay in the

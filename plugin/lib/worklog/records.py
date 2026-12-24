@@ -151,7 +151,7 @@ def read_all(root: Path, kind: str, problems: list[str]) -> list[Record]:
         if record:
             record.ended = record.ended or end_of(root, record, problems)
             found.append(record)
-    problems += unread
+    problems[:] = dict.fromkeys([*problems, *unread])  # decisions can wait for the same card
     return found
 
 
@@ -224,7 +224,15 @@ def record(
         event = Event(max((e.number for e in events), default=0) + 1, now, what, on, about)
         after = replay(kind, number, [*events, event])
         if after:
-            after.ended = after.ended or end_of(root, after, problems)
+            if what == "change" and after.before[-1].text == about["text"]:
+                raise EventError(f"{number} already says that; `edit` corrects the rest")
+            ends = end_of(root, after, problems)
+            if ends and ends[0] < after.on and (what in ("add", "change") or about.keys() & ENDS):
+                raise EventError(
+                    f"it would be over before {after.on}, when it was decided: {ends[1]} on"
+                    f" {ends[0]}; give another --until, or `none`"
+                )
+            after.ended = after.ended or ends
         files.append_lines(path, [{"id": number, **row_of(event)}])
         return after
 
@@ -254,6 +262,8 @@ def replay(kind: str, number: int, events: list[Event]) -> Record | None:
         return None
     first, *rest = kept
     if first.what != "add":
+        if any(event.what == "add" for event in events):
+            raise EventError(f"adding {number} was undone, so add a new one")
         raise EventError("what added it is missing")
     found = Record(kind, number, events, undone, first.on, given(first), first.why)
     if kind == ONE_ON_ONE:
@@ -268,7 +278,9 @@ def check_undo(undo: Event, events: list[Event], undone: set[int]) -> None:
     """Raise when something recorded since would be left without what it was about."""
     target = undo.about["event"]
     before = [event for event in events if event.number < undo.number]
-    [taken] = [event for event in before if event.number == target]
+    taken = next((event for event in before if event.number == target), None)
+    if not taken:  # only when the file was edited
+        raise EventError(f"event {undo.number} undoes a later one")
     later = [
         event
         for event in before
@@ -296,14 +308,14 @@ def apply(record: Record, event: Event) -> None:
     about = record.about
     match event.what:
         case "change":
-            if about["text"] == event.about["text"]:
-                raise EventError(f"{record.id} already says that; `edit` corrects the rest")
             record.before.append(Before(about["text"], about["by"], event.on))
             record.on, record.why = event.on, event.why
             update(record, event)
         case "edit":
-            if not event.about.keys() - {"why"}:
+            reason = event.why if record.kind == DECISION else ""  # it's what the decision says
+            if not reason and not event.about.keys() - {"why"}:
                 raise EventError("`edit` needs something to change")
+            record.why = reason or record.why
             update(record, event)
         case "end":
             record.ended = event.on, event.why

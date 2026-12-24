@@ -35,7 +35,7 @@ Principles:
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
-  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups.
+  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups, records.
   - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
     spreadsheet.
   - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
@@ -50,6 +50,7 @@ Principles:
   plans/<workday>.jsonl                  day plans
   cards/<card>.jsonl                     what happened to each card
   follow-ups/follow-ups.jsonl            waits and action items
+  records/<kind>.jsonl                   decisions, lessons, the track record, 1:1s
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
   ledgers/                               what's worked out: time
@@ -306,7 +307,8 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   number and the old one stays below it, so there's one line that's in force and no two can
   disagree.
 - A decision can end by itself: on a date, that day included, or when a card is closed. It can
-  also end when something else happens, which worklog can't see, so it says to end it then.
+  also end when something else happens, which worklog can't see, so it says to end it then. One
+  that would be over before the day it was made isn't saved, since nobody would see it again.
 - A lesson says what happened, what was learned and what changed because of it. One that nothing
   has changed for says so. A general one is a principle, so it needs no incident. Where a lesson
   is still to be shared, such as a retro, is kept until it has been.

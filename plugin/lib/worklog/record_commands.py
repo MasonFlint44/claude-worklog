@@ -13,7 +13,7 @@ from worklog.arguments import one_line, parse, whole_number
 from worklog.config import Config
 from worklog.dates import a_date, shown
 from worklog.display import person, who_in
-from worklog.events import EventError
+from worklog.events import EventError, check_text
 from worklog.records import DECISION, LESSON, ONE_ON_ONE, TRACK_RECORD, Record
 
 # Each command's arguments, after the number unless it's `add`, and its options besides --on
@@ -308,6 +308,8 @@ def track_record(config: Config, found: list[Record], options: dict[str, Any]) -
 def one_on_ones(config: Config, found: list[Record], options: dict[str, Any]) -> list[str]:
     """The latest first."""
     who = who_in(options["with"]).casefold() if "with" in options else None
+    if who is not None:
+        check_text("with", who)
     chosen = [record for record in found if who in (None, record.about["who"].casefold())]
     if not chosen:
         return [f"There are no 1:1s{' with ' + options['with'] if who else ''} yet."]
