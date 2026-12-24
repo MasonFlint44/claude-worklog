@@ -74,6 +74,7 @@ OPTIONAL: dict[str, dict[str, type]] = {
 }
 NEEDS = {"why": "a reason", "outcome": "what came of it", "text": "what it's for"}
 CLEARS = {"card", "pr", "where", "then", "repeat"}
+DATED = {"move", "done", "skip"}  # they change an action item's date
 FIELDS = Fields(REQUIRED, OPTIONAL, NEEDS, {"edit": CLEARS})
 
 
@@ -226,36 +227,33 @@ def standing(number: int, events: list[Event]) -> FollowUp | None:
 
 
 def check_order(item: FollowUp, what: str, on: date, about: dict[str, Any]) -> None:
-    """Raise when something later has a date that this would leave in the wrong round, which
-    could hide one that's due."""
+    """Raise when something later has a date that follows from what this would change, once the
+    item has had a pattern. Left in the wrong round, it could hide one that's due."""
+    standing = [event for event in item.events if event.number not in item.undone]
+    if not any(event.about.get("repeat") for event in standing):
+        return
+    dated = [event for event in standing if event.what in DATED or "repeat" in event.about]
     if what == "undo":
-        found = [event for event in item.events if event.number == about["event"]]
-        if not found or found[0].what == "move" or not dated(found[0]):
+        changed = [event for event in dated if event.number == about["event"]]
+        if not changed:
             return
-        after = (found[0].on, found[0].number)
-    elif item.repeat and what in ("move", "done", "skip", "edit"):
+        after = (changed[0].on, changed[0].number)
+    elif what in DATED or "repeat" in about:
         after = (on, item.events[-1].number)
     else:
         return
-    for event in item.events:
-        if event.number in item.undone or not dated(event):
-            continue
-        if (event.on, event.number) > after:
+    for event in dated:
+        if event.what != ACTION and (event.on, event.number) > after:
             raise EventError(
-                f"{item.id} repeats, and its event {event.number} ({event.what}, {event.on}) came"
-                " after that; undo that first"
+                f"event {event.number} ({event.what}, {event.on}) came after that, and its date"
+                " follows from it; undo that first"
             )
     again = what == "done" and not about.get("why") and on in [*item.done, *item.skipped]
-    if again and item.when > on:
+    if again and item.repeat and item.when > on:
         raise EventError(
             f"{item.id} was already done or skipped on {on}, and is next for {item.when}; if that"
             " one is done too, say so with a reason"
         )
-
-
-def dated(event: Event) -> bool:
-    """Whether it says something about a date in its item's pattern."""
-    return event.what in ("move", "done", "skip") or "repeat" in event.about
 
 
 def check_nudge(config: Config, before: FollowUp | None, after: FollowUp, event: Event) -> None:
@@ -270,7 +268,7 @@ def check_nudge(config: Config, before: FollowUp | None, after: FollowUp, event:
             + (" with --by" if event.what in (WAIT, "asked", "nudged") else ", with `wait by`")
         )
     usual = due(config, before) if before and event.what in ("by", "edit") else None
-    if not usual and event.about.keys() & {"by", "date"}:
+    if not usual and after.by and (event.what != "nudged" or "by" in event.about):
         usual = counted(config, after)
     if usual and new > usual and not event.why:
         raise EventError(f"{new} is later than {usual}, when it would be due; that needs a reason")
@@ -307,12 +305,14 @@ def next_date(config: Config, item: FollowUp, on: date) -> date:
         gap = 7 * count
         return item.since + timedelta(days=((after - item.since).days // gap + 1) * gap)
     if unit in ("first", "last"):
-        month = item.planned.replace(day=1)  # one for each month, even if the calendar changed
-        while month < after + FARTHEST:
+        month = item.planned.replace(day=1)
+        if item.planned != item.since:  # it was this month's, even if the calendar has changed
             month = in_months(month, 1)
+        while month < after + FARTHEST:
             found = working_day(config, month, unit)
             if found and found > after:
                 return found
+            month = in_months(month, 1)
         raise EventError("no month in the next 5 years has a working day")
     months = count * (12 if unit == "year" else 1)
     passed = (after.year - item.since.year) * 12 + after.month - item.since.month

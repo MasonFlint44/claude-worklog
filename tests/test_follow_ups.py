@@ -323,6 +323,7 @@ def test_dropping_needs_a_reason(root, capsys):
         ("first working day", "2026-03-02", "2026-03-20", "2026-04-01"),
         ("first working day", "2026-02-02", "2026-02-20", "2026-03-02"),
         ("first working day", "2026-02-02", "2026-03-02", "2026-04-01"),
+        ("last working day", "2026-03-10", "2026-03-10", "2026-03-31"),
         ("last working day", "2026-02-27", "2026-03-20", "2026-03-31"),
         ("last working day", "2026-01-30", "2026-01-30", "2026-02-27"),
         ("5 years", "2026-03-27", "2026-03-20", "2031-03-27"),
@@ -383,10 +384,10 @@ def test_an_undo_cannot_leave_later_dates_in_the_wrong_round(root, capsys, which
     run(capsys, "action", which, "1", "--on", "2026-03-13", "--why", "x")
     run(capsys, "action", "move", "1", "2026-03-24", "--why", "x")
     undo = ("follow-ups", "undo", "1", "2", "--why", "x")
-    assert "its event 3 (move, 2026-03-20) came after that" in refused(capsys, root, *undo)
+    assert "event 3 (move, 2026-03-20) came after that" in refused(capsys, root, *undo)
     run(capsys, "follow-ups", "undo", "1", "3", "--why", "x")
     run(capsys, "action", "done", "1")
-    assert "its event 5 (done, 2026-03-20) came after that" in refused(capsys, root, *undo)
+    assert "event 5 (done, 2026-03-20) came after that" in refused(capsys, root, *undo)
     run(capsys, "follow-ups", "undo", "1", "5", "--why", "x")
     run(capsys, "action", "edit", "1", "--what", "y")  # has no date
     run(capsys, *undo)
@@ -404,8 +405,42 @@ def test_undoing_what_made_it_repeat_waits_for_what_came_after(root, capsys):
     assert the(root).repeat == ""
 
 
-def test_an_earlier_move_can_be_undone(root, capsys):
+def test_undoing_a_move_waits_for_a_pattern_set_from_it(root, capsys):
     run(capsys, "action", "add", "x", "2026-03-20", "--repeat", "week")
+    run(capsys, "action", "move", "1", "2026-03-27", "--why", "x")
+    run(capsys, "action", "edit", "1", "--repeat", "month")
+    undo = ("follow-ups", "undo", "1", "2", "--why", "x")
+    assert "event 3 (edit" in refused(capsys, root, *undo)
+
+
+def test_one_done_before_it_was_added_can_be_recorded(root, capsys):
+    run(capsys, "action", "add", "x", "2026-03-20", "--repeat", "week")
+    run(capsys, "action", "done", "1", "--on", "2026-03-19")
+    assert the(root).when == date(2026, 3, 27)
+
+
+def test_the_order_matters_after_the_pattern_is_gone(root, capsys):
+    run(capsys, "action", "add", "x", "2026-03-16", "--repeat", "month", "--on", "2026-03-10")
+    run(capsys, "action", "done", "1", "--on", "2026-03-18")
+    run(capsys, "action", "edit", "1", "--repeat", "none")
+    for args in (
+        ("edit", "1", "--repeat", "week"),
+        ("move", "1", "2026-03-23", "--why", "x"),
+    ):
+        problem = refused(capsys, root, "action", *args, "--on", "2026-03-11")
+        assert "event 2 (done, 2026-03-18) came after that" in problem
+    run(capsys, "action", "done", "1", "--on", "2026-03-20")
+
+
+def test_a_reason_to_ask_late_is_not_one_to_nudge_late(root, capsys):
+    run(capsys, "wait", "add", "S", "x", "--ask-by", "2026-03-12", "--on", "2026-03-10")
+    run(capsys, "wait", "by", "1", "2026-04-30", "--why", "after the launch", "--on", "2026-03-13")
+    problem = refused(capsys, root, "wait", "asked", "1", "--on", "2026-03-12")
+    assert "2026-04-30 is later than 2026-03-17" in problem
+
+
+def test_an_earlier_move_can_be_undone_without_a_pattern(root, capsys):
+    run(capsys, "action", "add", "x", "2026-03-20")
     for day in ("2026-03-23", "2026-03-24"):
         run(capsys, "action", "move", "1", day, "--why", "x")
     run(capsys, "follow-ups", "undo", "1", "2", "--why", "x")
@@ -476,9 +511,13 @@ def test_what_happened_to_one_that_repeats_is_recorded_in_order(root, capsys):
     run(capsys, "action", "done", "1", "--on", "2026-03-12")
     late = ("action", "move", "1", "2026-03-30", "--why", "x", "--on")
     problem = refused(capsys, root, *late, "2026-03-11")
-    assert "its event 2 (done, 2026-03-12) came after that; undo that first" in problem
+    assert (
+        "event 2 (done, 2026-03-12) came after that, and its date follows from it; undo that first"
+        in problem
+    )
+    run(capsys, "action", "edit", "1", "--what", "y", "--on", "2026-03-11")  # it has no date
     run(capsys, *late, "2026-03-12")
-    run(capsys, "follow-ups", "undo", "1", "3", "--why", "x")
+    run(capsys, "follow-ups", "undo", "1", "4", "--why", "x")
     run(capsys, "follow-ups", "undo", "1", "2", "--why", "x")
     assert the(root).when == date(2026, 3, 10)
     run(capsys, *late, "2026-03-11")
@@ -490,6 +529,7 @@ def test_what_happened_to_one_that_repeats_is_recorded_in_order(root, capsys):
         ("Every 2 weeks", "2 week", "every 2 weeks"),
         ("weekly", "week", "every week"),
         ("1 week", "week", "every week"),
+        ("every 1 week", "week", "every week"),
         ("first working day of each month", "first working day", "every month, on the first"),
         ("Monthly", "month", "every month"),
         ("yearly", "year", "every year"),

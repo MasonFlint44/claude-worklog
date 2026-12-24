@@ -125,7 +125,7 @@ def fields_in(root: Path, what: str, texts: dict[str, str]) -> dict[str, Any]:
             link = LINK.fullmatch(text)
             fields[name] = f"{link[1]}#{link[2]}" if link else text
         elif name == "repeat":
-            text = re.sub(r"^every |^1 |s$| (of|in) (the|each|every) month$", "", text.lower())
+            text = re.sub(r"^(every )?(1 )?|s$| (of|in) (the|each|every) month$", "", text.lower())
             fields[name] = REPEATED.get(text, text)
         else:
             fields[name_there] = text
