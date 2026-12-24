@@ -298,6 +298,25 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   pattern, which moving it once doesn't change. Dates already missed aren't made up.
 - The sweep is over when nothing is due today or earlier.
 
+### Records
+
+- Four lists, each numbered from 1: **decisions**, **lessons**, the **track record** and the
+  **1:1 record**. What happened to each is saved once and only added to, like a card's.
+- A decision says who made it. When it changes, the new one takes its place under the same
+  number and the old one stays below it, so there's one line that's in force and no two can
+  disagree.
+- A decision can end by itself: on a date, that day included, or when a card is closed. It can
+  also end when something else happens, which worklog can't see, so it says to end it then.
+- A lesson says what happened, what was learned and what changed because of it. One that nothing
+  has changed for says so. A general one is a principle, so it needs no incident. Where a lesson
+  is still to be shared, such as a retro, is kept until it has been.
+- The track record is one line for each thing the user's work amounted to, with a link, and
+  what went wrong is in it as plainly as what went well. Its types are a table.
+- The 1:1 record is what was said, by date and person. A question to ask next time is a
+  follow-up, and a decision made there is a decision, so each has one home.
+- Changing what a record says corrects it, and has no date of its own. Changing a decision is
+  something that happened, so it does.
+
 ### Pull requests
 
 - GitHub knows which of the user's pull requests are open, whose move each one is and when
@@ -331,7 +350,7 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 
 - **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
-  the week, the calendar, kinds of day, wait types and **standards** (practices with an id, text, on/off, their
+  the week, the calendar, kinds of day, wait types, track-record types and **standards** (practices with an id, text, on/off, their
   numbers, the skills and card statuses they apply to, and optionally a script check). A
   row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.
