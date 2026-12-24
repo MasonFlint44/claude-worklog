@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import sample_data
-from worklog import cards, cli, config, data, entries, files, follow_ups, guide, plans
+from worklog import cards, cli, config, data, entries, files, follow_ups, guide, plans, records
 
 LIB = Path(data.__file__).resolve().parents[1]
 DAY = date(2026, 3, 10)
@@ -330,6 +330,8 @@ def test_the_sample_is_the_same_every_time_and_reads_cleanly(tmp_path, monkeypat
         ("wait", date(2026, 3, 12)),
         ("action", None),
     ]
+    kept = {kind: records.read_all(tmp_path / "one", kind, problems) for kind in records.FILES}
+    assert [len(found) for found in kept.values()] == [2, 2, 2, 1]
     assert problems == []
     monkeypatch.setenv("WORKLOG_HOME", str(tmp_path / "one"))
     assert cli.main(["plan", "2026-03-11"]) == 0

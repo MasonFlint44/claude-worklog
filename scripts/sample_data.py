@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
-from worklog import cards, clock, config, data, entries, follow_ups, plans
+from worklog import cards, clock, config, data, entries, follow_ups, plans, records
 
 DAY_STARTS = "04:00"
 DAYS = 5  # workdays before today, today included
@@ -109,6 +109,20 @@ FOLLOW_UPS = [
     (None, "action", 3, {"text": "Book the release review", "date": 4}),
 ]
 
+# kind, record (None adds one), what happened, on which of the workdays, and the rest
+RETRY = "Set a delay in a test, and check that it waits."
+RECORDS = [
+    ("decision", None, "add", 1, {"text": "Exports are CSV only.", "by": "Sam"}),
+    ("decision", None, "add", 1, {"text": "Bugs come first.", "by": "user", "until": 3}),
+    ("decision", 1, "change", 3, {"text": "Exports are CSV and Excel.", "by": "Sam"}),
+    ("lesson", None, "add", 1, {"text": RETRY, "happened": "A retry never waited."}),
+    ("lesson", 1, "edit", 2, {"changed": "A test for the delay.", "share": ["retro"]}),
+    ("lesson", None, "add", 2, {"text": "Small changes are easier to undo.", "general": True}),
+    ("track-record", None, "add", 3, {"type": "shipped", "text": "The login fix."}),
+    ("track-record", None, "add", 3, {"type": "misses", "text": "The retry fix was a day late."}),
+    ("one-on-one", None, "add", 2, {"who": "Robin", "lines": ["Liked the export button."]}),
+]
+
 
 def workdays(today: date, count: int) -> list[date]:
     found = []
@@ -154,6 +168,10 @@ def make(root: Path, today: date) -> None:
         about = {name: days[value] if name == "date" else value for name, value in about.items()}
         now = clock.at(days[on], "16:40", DAY_STARTS)
         follow_ups.record(root, settings, number, what, days[on], now, **about)
+    for kind, number, what, on, about in RECORDS:
+        about = {name: days[value] if name == "until" else value for name, value in about.items()}
+        now = clock.at(days[on], "16:50", DAY_STARTS)
+        records.record(root, settings, kind, number, what, days[on], now, **about)
 
 
 if __name__ == "__main__":

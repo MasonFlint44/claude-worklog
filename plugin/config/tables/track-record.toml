@@ -1,0 +1,29 @@
+# What a line of the track record can be about. `text` says what goes in each.
+
+[shipped]
+name = "Shipped"
+text = "What reached production or its users, and how it went."
+
+[quality]
+name = "Quality"
+text = "A test that caught or now prevents something, a sign-off, or a problem found before anyone else hit it."
+
+[dates]
+name = "Dates"
+text = "A date beaten, or moved early with notice, when there's a story the numbers don't tell."
+
+[helping]
+name = "Helping others"
+text = "Reviews, incidents, and getting someone unstuck."
+
+[initiative]
+name = "Initiative"
+text = "Something nobody asked for that others now have."
+
+[feedback]
+name = "Feedback"
+text = "What someone said about the user's work, with who and whether it's quoted or passed on."
+
+[misses]
+name = "Misses"
+text = "What went wrong or was late, said as plainly as a win, and what changed because of it."

@@ -27,7 +27,7 @@ from pathlib import Path
 
 from worklog import files, paths
 
-KINDS = {"settings": 1, "entries": 1, "plans": 1, "cards": 1, "follow-ups": 1}
+KINDS = {"settings": 1, "entries": 1, "plans": 1, "cards": 1, "follow-ups": 1, "records": 1}
 LOCK = ".lock"
 SYNC_LOCK = ".sync.lock"  # held for a whole sync or migration; see sync.py
 GITIGNORE = paths.PLUGIN_ROOT / "config" / "gitignore"

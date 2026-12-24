@@ -14,6 +14,9 @@ from worklog.events import Event
 THE_USER = {cards.USER, "the user", "me", "i", "myself", "you"}  # any of these is them
 
 
+LABELS = {"until_card": "until closed:", "until_then": "until"}
+
+
 def who_in(text: str) -> str:
     """Who is meant, as it's saved."""
     who = one_line(text)
@@ -57,6 +60,7 @@ def history(
 
 
 def said(name: str, value: Any) -> str:
+    name = LABELS.get(name, name)
     if value is None:
         return f"{name} cleared"
     if isinstance(value, bool):

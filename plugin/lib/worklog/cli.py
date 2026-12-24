@@ -59,6 +59,39 @@ worklog follow-ups            the waits and action items due by today, and what 
 worklog follow-ups show N     one of them, and what happened to it, by number
 worklog follow-ups undo N E   take back its event E, recorded by mistake; needs --why
     --on DATE, --why REASON   with any that records something, as for cards
+worklog decision list [--all] the decisions in force, or every one
+worklog decision add TEXT --by WHO
+                              WHO made it (`user` for the user); look in the list first, since
+                              one that replaces another is a change to it
+    --until END               a date, that day included; a card, until it's closed; or what has
+                              to happen
+    --card CARD, --link URL   with add and change
+worklog decision change N TEXT --by WHO
+                              what was decided instead; the options of add, kept if not given
+worklog decision end N        it no longer applies; needs --why
+worklog lesson list [--general] [--to-share]
+worklog lesson add TEXT --happened WHAT
+                              what was learned, and from what; --general instead for a
+                              principle, which needs no incident
+    --changed WHAT            what's different now because of it: a test, an alert, a rule
+    --share WHERE             where it's still to be shared; can be given more than once
+    --card CARD, --link URL
+worklog lesson shared N WHERE
+worklog track-record list [--type TYPE] [--from DATE] [--to DATE]
+worklog track-record add TYPE TEXT [--link URL] [--card CARD]
+                              one line on what the user's work amounted to, good or bad; the
+                              types are the track-record table
+worklog one-on-one list [--with WHO]
+worklog one-on-one add WHO LINE...
+                              what was said, a line for each thing
+worklog one-on-one note N LINE...
+                              more of it
+worklog decision edit N       correct what it says: --text and the options of add, where `none`
+                              clears one; also for lesson (--not-general) and track-record
+worklog decision show N       one of them, and what happened to it, by number
+worklog decision undo N E     take back its event E, recorded by mistake; needs --why
+                              both also for lesson, track-record and one-on-one
+    --on DATE, --why REASON   with any that records something but edit, which has no date
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -95,6 +128,7 @@ from worklog import (
     guide,
     paths,
     plans,
+    record_commands,
     recording,
     sync,
 )
@@ -295,7 +329,7 @@ Answer = Callable[[Path, config.Config, list[str], list[str]], list[str] | None]
 
 
 def run_records(answer: Answer, args: list[str]) -> int:
-    """A command that records or shows cards or follow-ups."""
+    """A command that records or shows cards, follow-ups or records."""
     root = paths.data_folder()
     if root is None:
         return no_data_folder()
@@ -448,6 +482,8 @@ def main(argv: list[str]) -> int:
         return run_records(card_commands.answer, argv[1:])
     elif command and command[0] in follow_up_commands.COMMANDS:
         return run_records(follow_up_commands.answer, argv)
+    elif command and command[0] in record_commands.COMMANDS:
+        return run_records(record_commands.answer, argv)
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:
