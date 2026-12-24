@@ -318,6 +318,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   again: a block that has begun can end early or run longer, and one that's over can't
   change. Work is matched by what it's on, not by the slot: the planned card done two hours
   later was planned.
+- The **reserve** is time the plan keeps free for what comes up: unplanned work, and things
+  that run over. Unplanned is the work itself, and the tag for it. The wrap compares the two,
+  which shows whether enough is set aside.
 - A plan that's kept up to date would make any day look good, so the wrap also lists what
   was added, moved and dropped once the day was going. Changes before the first block begins
   are still making the plan.

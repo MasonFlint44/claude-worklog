@@ -183,23 +183,24 @@ happens outside this repository, and none of its data comes here.
     rather than showing an empty list. Fixtures are captured, cleaned answers from `gh`.
 23. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an offer
     to record a missed 1:1 debrief); the calendar under the privacy rule; the schedule
-    (timed items, clashes, what the day opens and closes with, the focus block; the hold and
-    the stretch list as settings); the board read compared with worklog's cards; the WIP
+    (timed items, clashes, what the day opens and closes with, the focus block; the reserve
+    and the stretch list as settings); the board read compared with worklog's cards; the WIP
     limit and silent cards when those standards are on; paused cards, and for how long;
     deploy steps due; the follow-ups due; the user's PRs that need them (drafts to read or
     finish, feedback to answer, ones to merge), the nudges due on the rest, and the reviews
     they owe; meeting prep due. The command that saves a plan refuses an unknown category or
     a blank name.
-24. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the time
-    line, and questions about gaps and sessions whose card isn't known, each with a best
-    guess from the session, saved only once the user confirms it; the checkpoint (do the
-    hours left, at today's pace plus waits, still fit before the due date? If not, hold or
-    move); reviews given, including ones submitted by hand on GitHub, and reviews still
-    owed; the user's own PRs, drafts included; decisions, waits and track-record lines
-    filed, a decision replacing the one it overrides; card comment drafts; the ledgers;
-    deploy steps and key dates due; Done and Tomorrow; tomorrow's prep and time off chained
-    in; the close check; the off-hours addendum. Something already shared is corrected with
-    a dated addendum, so nobody's copy changes silently.
+24. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the
+    reserve against the unplanned work; the time line, and questions about gaps and sessions
+    whose card isn't known, each with a best guess from the session, saved only once the
+    user confirms it; the checkpoint (do the hours left, at today's pace plus waits, still
+    fit before the due date? If not, hold or move); reviews given, including ones submitted
+    by hand on GitHub, and reviews still owed; the user's own PRs, drafts included;
+    decisions, waits and track-record lines filed, a decision replacing the one it
+    overrides; card comment drafts; the ledgers; deploy steps and key dates due; Done and
+    Tomorrow; tomorrow's prep and time off chained in; the close check; the off-hours
+    addendum. Something already shared is corrected with a dated addendum, so nobody's copy
+    changes silently.
 25. **`daily-standup`.** What goes in: a line for each card worked on, saying what got done;
     other merged work; reviews given; the user's PRs that need a review, until they're
     approved; what's planned and what's blocked. A card or PR is linked when it's posted,
