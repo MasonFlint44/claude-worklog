@@ -175,6 +175,15 @@ def test_a_decision_cannot_be_over_when_it_is_made(root, capsys, closed):
     assert over in refused(capsys, root, "decision", "edit", "1", "--until", "EX-1")
 
 
+def test_an_edit_of_something_else_leaves_the_end(root, capsys):
+    run(capsys, "card", "add", "EX-1", "Export")
+    decide(capsys, "--until", "EX-1")
+    edit = ("decision", "edit", "1", "--text")
+    assert run(capsys, *edit, "CSV")[2] == "- In force until EX-1 is closed."
+    run(capsys, "card", "close", "EX-1", "--on", "2026-03-09")  # before it was decided
+    assert run(capsys, *edit, "CSV files")[2] == "- Ended Mon 2026-03-09: EX-1 was closed"
+
+
 def test_one_written_down_late_can_be_over(root, capsys):
     run(capsys, "card", "add", "EX-1", "Export")
     run(capsys, "card", "close", "EX-1", "--on", "2026-03-12")
