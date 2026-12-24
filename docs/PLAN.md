@@ -45,6 +45,9 @@ fixed in a PR of its own before the next one starts.
   requests, to see whether it picks the right commands.
 - **After PR 17, security and privacy:** what's recorded, what's pushed and what could leak,
   before any real history goes in.
+- **After PR 26, a pretend week with Claude,** from Monday's plan to the weekly wrap, to see
+  whether each day feeds the next and small mistakes build up. And the whole codebase again,
+  before the rest of the skills copy how the daily ones are built.
 - **Before 0.1.0 (PR 36), everything once more,** with setup on a clean machine.
 
 ## Phase 0: Foundation
