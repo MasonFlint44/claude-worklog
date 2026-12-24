@@ -33,6 +33,32 @@ worklog card reopen CARD      needs --why
 worklog card undo CARD N      take back event N, recorded by mistake; needs --why
     --on DATE                 with any of these: the day it happened, if not today
     --why REASON              with any of these
+worklog wait add WHO WHAT     something someone else owes the user, asked today or --on DATE
+    --ask-by DATE             or not asked yet: the day to ask by
+    --type TYPE               a wait-types row, which says when to nudge; `other` without it
+    --by DATE                 when to nudge instead; with asked and nudged too
+    --card CARD, --pr OWNER/REPO#N, --where PLACE, --then NEXT
+                              what it's for, where it was asked (a link, a channel), and what
+                              to do with the answer
+worklog wait asked N          the question went out [--where PLACE]
+worklog wait nudged N         a nudge went out
+worklog wait by N DATE        when to nudge or ask instead; a later date needs --why, and
+                              `none` goes back to the type's
+worklog wait close N OUTCOME  answered, or no longer needed
+worklog wait edit N           --who, --what and the options of add but dates; `none` clears one
+worklog action add WHAT DATE  something the user does by that date [--card CARD]
+    --repeat HOW              week, month or year, or a number of them (2 weeks), or the first
+                              or last working day of each month
+worklog action move N DATE    needs --why
+worklog action done N         one that repeats gets its next date
+worklog action skip N         this once, when it repeats; needs --why
+worklog action drop N         for good; needs --why
+worklog action edit N         --what, --card, --repeat; `none` clears one
+worklog follow-ups            the waits and action items due by today, and what to do about them
+    --open, --all             every open one, or every one
+worklog follow-ups show N     one of them, and what happened to it, by number
+worklog follow-ups undo N E   take back its event E, recorded by mistake; needs --why
+    --on DATE, --why REASON   with any that records something, as for cards
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -51,6 +77,7 @@ import signal
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -58,12 +85,13 @@ from typing import Any
 from worklog import (
     addons,
     card_commands,
-    cards,
     clock,
     config,
     data,
     dates,
     days,
+    events,
+    follow_up_commands,
     guide,
     paths,
     plans,
@@ -263,14 +291,18 @@ def run_dates(args: list[str]) -> int:
     return 0
 
 
-def run_card(args: list[str]) -> int:
+Answer = Callable[[Path, config.Config, list[str], list[str]], list[str] | None]
+
+
+def run_records(answer: Answer, args: list[str]) -> int:
+    """A command that records or shows cards or follow-ups."""
     root = paths.data_folder()
     if root is None:
         return no_data_folder()
     settings, problems = config.load(), []
     try:
-        lines = card_commands.answer(root, settings, args, problems)
-    except (cards.CardError, days.DatesError, data.DataError, OSError) as error:
+        lines = answer(root, settings, args, problems)
+    except (events.EventError, days.DatesError, data.DataError, OSError) as error:
         print(f"worklog: {error}", file=sys.stderr)
         print_problems(settings)
         return 1
@@ -413,7 +445,9 @@ def main(argv: list[str]) -> int:
     elif command == ["dates"]:
         return run_dates(argv[1:])
     elif command == ["card"]:
-        return run_card(argv[1:])
+        return run_records(card_commands.answer, argv[1:])
+    elif command and command[0] in follow_up_commands.COMMANDS:
+        return run_records(follow_up_commands.answer, argv)
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:

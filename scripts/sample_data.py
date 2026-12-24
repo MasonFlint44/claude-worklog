@@ -6,18 +6,20 @@
 It's written through worklog's own code, so it's always in the current format, and it's the
 same every time for the same TODAY (YYYY-MM-DD). Each pull request that adds a store adds
 to it. Made up for it: the cards EX-12, EX-15 and EX-20, and the folders ~/git/app and
-~/git/site.
+~/git/site. Robin and Sam are made up too.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
-from worklog import cards, clock, data, entries, plans
+from worklog import cards, clock, config, data, entries, follow_ups, plans
 
 DAY_STARTS = "04:00"
 DAYS = 5  # workdays before today, today included
@@ -94,6 +96,20 @@ CARDS = [
 ]
 
 
+# follow-up (None adds one), what happened, on which of the workdays, and the rest
+ICON = {"who": "Robin", "text": "The new icon", "type": "team", "card": "EX-15"}
+FORMAT = {"who": "Sam", "text": "Which export format to use", "type": "stakeholder"}
+FOLLOW_UPS = [
+    (None, "wait", 2, {**ICON, "then": "Resume the card."}),
+    (None, "action", 0, {"text": "Send the monthly numbers", "date": 3, "repeat": "month"}),
+    (None, "wait", 1, FORMAT),
+    (3, "nudged", 2, {}),
+    (3, "close", 3, {"outcome": "CSV is enough."}),
+    (2, "done", 3, {}),
+    (None, "action", 3, {"text": "Book the release review", "date": 4}),
+]
+
+
 def workdays(today: date, count: int) -> list[date]:
     found = []
     while len(found) < count:
@@ -132,6 +148,12 @@ def make(root: Path, today: date) -> None:
             name: days[value] if name in ("date", "due") else value for name, value in about.items()
         }
         cards.record(root, card, what, days[on], clock.at(days[on], "16:30", DAY_STARTS), **about)
+    with mock.patch.dict(os.environ, WORKLOG_HOME=str(root.resolve())):
+        settings = config.load({})  # the sample's own, not the user's
+    for number, what, on, about in FOLLOW_UPS:
+        about = {name: days[value] if name == "date" else value for name, value in about.items()}
+        now = clock.at(days[on], "16:40", DAY_STARTS)
+        follow_ups.record(root, settings, number, what, days[on], now, **about)
 
 
 if __name__ == "__main__":

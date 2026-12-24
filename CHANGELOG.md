@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.9 — 2026-12-24
+
+- `worklog wait` keeps what someone else owes you: who, what it's for, where it was asked and
+  what to do with the answer. When to nudge is worked out from the type of wait, in working
+  days after the last ask or nudge. An earlier date can be set; a later one needs a reason. A
+  question that isn't sent yet has a date to send it by.
+- `worklog action` keeps what you do by a date. Moving one needs a reason. One that repeats,
+  such as on the first working day of each month, gets its next date when it's done.
+- `worklog follow-ups` lists what's due and what to do about it, starting with looking for an
+  answer before anyone is nudged.
+- The `wait-types` table, which an add-on can add to.
+
 ## 0.0.8 — 2026-12-21
 
 - `worklog card` keeps what the board doesn't: when a card started, its estimate, its due date

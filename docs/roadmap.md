@@ -7,4 +7,4 @@ Left out of the first version on purpose, to come later.
 - **More than one machine writing.** Today one machine writes to the data folder; two
   would conflict on the shared CSVs and settings when pushing.
 - **Other tools.** Calendars other than Outlook, boards other than Jira, chat other than
-  Slack.
+  Slack, code hosts other than GitHub.
