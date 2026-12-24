@@ -307,8 +307,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   number and the old one stays below it, so there's one line that's in force and no two can
   disagree.
 - A decision can end by itself: on a date, that day included, or when a card is closed. It can
-  also end when something else happens, which worklog can't see, so it says to end it then. One
-  that would be over before the day it was made isn't saved, since nobody would see it again.
+  also end when something else happens, which worklog can't see, so it says to end it then. The
+  end is that decision's own: one that takes its place has another, or none. One that would
+  already be over when it's made isn't saved, since nobody would see it.
 - A lesson says what happened, what was learned and what changed because of it. One that nothing
   has changed for says so. A general one is a principle, so it needs no incident. Where a lesson
   is still to be shared, such as a retro, is kept until it has been.

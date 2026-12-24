@@ -27,7 +27,7 @@ COMMANDS: dict[str, dict[str, Command]] = {
     DECISION: {
         "add": (["text"], {"by", "until", *ABOUT}),
         "change": (["text"], {"by", "until", *ABOUT}),
-        "edit": ([], {"text", "by", "until", *ABOUT}),
+        "edit": ([], {"text", "by", "until", "reason", *ABOUT}),
         "end": ([], set()),
         "undo": UNDO,
     },
@@ -124,7 +124,7 @@ def fields_in(root: Path, texts: dict[str, Any]) -> dict[str, Any]:
             fields[name] = whole_number(text, "an event's number")
         elif name in ("by", "who"):
             fields[name] = who_in(text)
-        elif text == "none" and name in {"until", "happened", "changed", *ABOUT}:
+        elif text == "none" and name in {"until", "reason", "happened", "changed", *ABOUT}:
             fields[name] = None
         elif name == "until":
             fields |= an_end(root, text)

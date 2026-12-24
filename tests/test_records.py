@@ -112,9 +112,9 @@ def test_a_decision_is_in_force_through_its_last_day(root, capsys, monkeypatch):
 
 def test_a_decision_that_ended_by_itself_can_change(root, capsys):
     decide(capsys, "--until", "2026-03-12")
-    change = ("decision", "change", "1", "Excel", "--by", "Sam")
-    assert "it would end on 2026-03-12, before 2026-03-20" in refused(capsys, root, *change)
-    assert "In force until Wed 2026-04-01" in run(capsys, *change, "--until", "2026-04-01")[2]
+    change = ("decision", "change", "1", "Excel", "--by", "Sam", "--until")
+    assert "it would end on 2026-03-12, before" in refused(capsys, root, *change, "2026-03-12")
+    assert "In force until Wed 2026-04-01" in run(capsys, *change, "2026-04-01")[2]
 
 
 def test_a_decision_until_a_card_is_closed(root, capsys):
@@ -143,27 +143,45 @@ def test_a_mistyped_day_is_not_something_that_happens(root, capsys):
     assert "'2026-02-30' isn't a date" in problem
 
 
-def test_a_decision_cannot_be_over_before_it_was_made(root, capsys, monkeypatch):
+def test_a_new_decision_has_an_end_of_its_own(root, capsys):
     run(capsys, "card", "add", "EX-1", "Export")
-    decide(capsys, "--until", "EX-1")
-    run(capsys, "card", "close", "EX-1", "--on", "2026-03-12")
-    over = "it would be over before 2026-03-20, when it was decided: EX-1 was closed on 2026-03-12"
-    change = ("decision", "change", "1", "Excel", "--by", "Sam")
-    assert over in refused(capsys, root, *change)
-    add_it = ("decision", "add", "Excel", "--by", "Sam")
+    decide(capsys, "--until", "EX-1", "--card", "EX-1")
+    run(capsys, "card", "close", "EX-1")
+    said = run(capsys, "decision", "change", "1", "Excel", "--by", "Sam")
+    assert said == [
+        "1. Excel (EX-1)",
+        "- Decided Fri 2026-03-20 by Sam.",
+        "- Until Fri 2026-03-20 it was: CSV only (by Sam)",
+    ]
+    assert len(run(capsys, "decision", "list")) == 3
+    # Nor does the old end come back when a change between them is undone.
+    run(capsys, "decision", "change", "1", "Both", "--by", "Sam")
+    said = run(capsys, "decision", "undo", "1", "2", "--why", "x")
+    assert not any("Ended" in line for line in said)
+
+
+@pytest.mark.parametrize("closed", ["2026-03-12", "2026-03-20"])
+def test_a_decision_cannot_be_over_when_it_is_made(root, capsys, closed):
+    run(capsys, "card", "add", "EX-1", "Export")
+    run(capsys, "card", "close", "EX-1", "--on", closed)
+    over = (
+        f"it would already be over: EX-1 was closed on {closed}, and it was decided on 2026-03-20"
+    )
+    add_it = ("decision", "add", "CSV", "--by", "Sam")
     assert over in refused(capsys, root, *add_it, "--until", "EX-1")
     run(capsys, *add_it)
-    assert over in refused(capsys, root, "decision", "edit", "2", "--until", "EX-1")
-    said = run(capsys, *change, "--until", "none")
-    assert not any("Ended" in line for line in said)
-    # One that's written down late can be over already, and what it says can still be corrected.
-    said = decide(capsys, "--until", "EX-1")
-    assert said[2] == "- Ended Thu 2026-03-12: EX-1 was closed"
-    said = decide(capsys, "--until", "EX-1", on="2026-03-12")  # and one from that day
-    assert said[2] == "- Ended Thu 2026-03-12: EX-1 was closed"
-    run(capsys, "card", "undo", "EX-1", "2", "--why", "x")
-    run(capsys, "card", "close", "EX-1", "--on", "2026-03-09")
-    assert run(capsys, "decision", "edit", "3", "--text", "CSV")[0] == "3. CSV"
+    change = ("decision", "change", "1", "Excel", "--by", "Sam")
+    assert over in refused(capsys, root, *change, "--until", "EX-1")
+    assert over in refused(capsys, root, "decision", "edit", "1", "--until", "EX-1")
+
+
+def test_one_written_down_late_can_be_over(root, capsys):
+    run(capsys, "card", "add", "EX-1", "Export")
+    run(capsys, "card", "close", "EX-1", "--on", "2026-03-12")
+    for on in ("2026-03-10", "2026-03-12"):
+        said = decide(capsys, "--until", "EX-1", on=on)
+        assert said[2] == "- Ended Thu 2026-03-12: EX-1 was closed"
+    assert run(capsys, "decision", "edit", "1", "--text", "CSV")[0] == "1. CSV"
 
 
 def test_a_decision_can_be_for_one_day(root, capsys):
@@ -176,10 +194,9 @@ def test_a_decision_can_be_for_one_day(root, capsys):
 def test_an_edit_corrects_the_reason_for_a_decision(root, capsys):
     decide(capsys, "--why", "x")
     assert run(capsys, "decision", "edit", "1", "--text", "CSV")[2] == "- Why: x"
-    assert run(capsys, "decision", "edit", "1", "--why", "It's enough.")[2] == "- Why: It's enough."
-    add(capsys, "lesson")
-    said = run(capsys, "lesson", "edit", "1", "--changed", "A test", "--why", "It's in.")
-    assert not any("It's in." in line for line in said)
+    said = run(capsys, "decision", "edit", "1", "--reason", "It's enough.", "--why", "typo")
+    assert said[2:] == ["- Why: It's enough."]
+    assert len(run(capsys, "decision", "edit", "1", "--reason", "none")) == 2
 
 
 def test_an_end_is_within_five_years(root, capsys):
@@ -208,8 +225,6 @@ def test_one_end_takes_the_place_of_another(root, capsys):
     decide(capsys, "--until", "2026-04-01")
     said = run(capsys, "decision", "edit", "1", "--until", "the pilot is over")
     assert said[2] == "- In force until the pilot is over."
-    said = run(capsys, "decision", "change", "1", "Excel", "--by", "Sam")
-    assert said[2] == "- In force until the pilot is over."  # kept when it isn't given
     said = run(capsys, "decision", "edit", "1", "--until", "none")
     assert not any("In force" in line for line in said)
 
@@ -501,8 +516,7 @@ def test_an_edit_corrects_one_field_and_leaves_the_rest(root, capsys, kind):
     said = run(capsys, kind, "edit", "1", "--link", "none", "--card", "none")
     assert said[0] == "1. New"
     assert not any("Link" in line for line in said)
-    because = () if kind == "decision" else ("--why", "x")
-    assert "something to change" in refused(capsys, root, kind, "edit", "1", *because)
+    assert "something to change" in refused(capsys, root, kind, "edit", "1", "--why", "x")
 
 
 @pytest.mark.parametrize("link", ["example.com", "ftp://example.com", "https://a b"])

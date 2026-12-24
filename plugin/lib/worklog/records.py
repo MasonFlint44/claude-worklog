@@ -72,9 +72,9 @@ FIELDS = {
         {
             "add": UNTIL | ABOUT,
             "change": UNTIL | ABOUT,
-            "edit": {"text": str, "by": str, **UNTIL, **ABOUT},
+            "edit": {"text": str, "by": str, "reason": str, **UNTIL, **ABOUT},
         },
-        {"card", "link", "until"},
+        {"card", "link", "until", "reason"},
     ),
     LESSON: fields(
         {"add": {"text": str}, "edit": {}, "shared": {"where": str}},
@@ -227,10 +227,11 @@ def record(
             if what == "change" and after.before[-1].text == about["text"]:
                 raise EventError(f"{number} already says that; `edit` corrects the rest")
             ends = end_of(root, after, problems)
-            if ends and ends[0] < after.on and (what in ("add", "change") or about.keys() & ENDS):
+            over = ends and (ends[0] < after.on or ends[0] == after.on == now.date())
+            if over and about.keys() & ENDS:
                 raise EventError(
-                    f"it would be over before {after.on}, when it was decided: {ends[1]} on"
-                    f" {ends[0]}; give another --until, or `none`"
+                    f"it would already be over: {ends[1]} on {ends[0]}, and it was decided on"
+                    f" {after.on}; give another --until, or leave it out"
                 )
             after.ended = after.ended or ends
         files.append_lines(path, [{"id": number, **row_of(event)}])
@@ -310,12 +311,14 @@ def apply(record: Record, event: Event) -> None:
         case "change":
             record.before.append(Before(about["text"], about["by"], event.on))
             record.on, record.why = event.on, event.why
+            for name in ENDS:  # it was the old one's
+                about.pop(name, None)
             update(record, event)
         case "edit":
-            reason = event.why if record.kind == DECISION else ""  # it's what the decision says
-            if not reason and not event.about.keys() - {"why"}:
+            if not event.about.keys() - {"why"}:
                 raise EventError("`edit` needs something to change")
-            record.why = reason or record.why
+            if "reason" in event.about:
+                record.why = event.about["reason"] or ""
             update(record, event)
         case "end":
             record.ended = event.on, event.why
@@ -334,7 +337,7 @@ def update(record: Record, event: Event) -> None:
         for name in ENDS:
             record.about.pop(name, None)
     for name, value in event.about.items():
-        if name != "why":
+        if name not in ("why", "reason"):
             record.about.pop(name, None)
             if value:
                 record.about[name] = value

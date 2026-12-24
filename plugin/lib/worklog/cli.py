@@ -67,7 +67,8 @@ worklog decision add TEXT --by WHO
                               or what has to happen
     --card CARD, --link URL   with add and change
 worklog decision change N TEXT --by WHO
-                              what was decided instead; the options of add, kept if not given
+                              what was decided instead; the options of add. The card and link
+                              stay if not given; it has its own --why and --until
 worklog decision end N        it no longer applies; needs --why
 worklog lesson list [--general] [--to-share]
 worklog lesson add TEXT --happened WHAT
@@ -86,10 +87,11 @@ worklog one-on-one add WHO LINE...
                               what was said, a line for each thing
 worklog one-on-one note N LINE...
                               more of it
-worklog decision edit N       correct what it says: --text, --why and the options of add, where
-                              `none` clears one; for a wrong day, undo it and add it again
-worklog lesson edit N         the same, with --not-general; --share replaces every place
-worklog track-record edit N   the same, with --type
+worklog decision edit N       correct what it says: --text, --reason (why it was decided) and the
+                              options of add, where `none` clears one; for a wrong day, undo it
+                              and add it again
+worklog lesson edit N         the same, with --text and --not-general; --share replaces every place
+worklog track-record edit N   the same, with --text and --type
 worklog decision show N       one of them, and what happened to it, by number
 worklog decision undo N E     take back its event E, recorded by mistake; needs --why
                               both also for lesson, track-record and one-on-one
