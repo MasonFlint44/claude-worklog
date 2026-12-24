@@ -6,13 +6,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from worklog import cards, data, days
-from worklog.arguments import one_line, parse
+from worklog import cards, data, days, display
+from worklog.arguments import one_line, parse, whole_number
 from worklog.cards import Card, CardError, Move
 from worklog.config import Config
 from worklog.dates import a_date, shown
+from worklog.display import person, who_in
 
-THE_USER = {cards.USER, "the user", "me", "i", "myself", "you"}  # any of these is them
 FLAGS = {"all", "agreed", "not-agreed", "dropped"}
 REPEATED = {"step"}
 # Each command's arguments after the card, and its options besides --on and --why.
@@ -92,14 +92,11 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
         elif name == "draft":
             fields[name] = [number(part) for part in text.split("/")]
         elif name == "event":
-            if not text.isdecimal() or len(text) > 9:
-                raise CardError(f"{text!r} isn't an event's number")
-            fields[name] = int(text)
+            fields[name] = whole_number(text, "an event's number")
         elif name == "not-agreed":
             fields["agreed"] = False
         elif name == "by":
-            who = one_line(text)
-            fields[name] = cards.USER if who.lower() in THE_USER else who
+            fields[name] = who_in(text)
         elif name == "step":
             fields["steps"] = [] if text == ["none"] else [a_step(step) for step in text]
         else:  # text goes on one line; a flag is just on
@@ -252,10 +249,6 @@ def moved(config: Config, move: Move) -> str:
     return f"Moved {shown(move.on)} from {shown(move.old)} {new}, {notice}{how}: {move.why}"
 
 
-def person(name: str) -> str:
-    return "you" if name == cards.USER else name
-
-
 def asks_agreed(config: Config) -> bool:
     return "agreed-dates" in config.rows("standards")
 
@@ -277,33 +270,8 @@ def planned(card: Card) -> list[str]:
 
 
 def history(config: Config, card: Card) -> list[str]:
-    lines = []
-    for event in card.events:
-        hidden = {"why"} if asks_agreed(config) else {"why", "agreed"}
-        parts = [said(name, value) for name, value in event.about.items() if name not in hidden]
-        if CLEARS.get(event.what, "") not in {"", *event.about}:
-            parts.append("cleared")
-        text = f"{event.number}. {shown(event.on)} {event.what}"
-        text += "".join(f", {part}" for part in parts if part)
-        text += f": {event.why}" if event.why else ""
-        recorded = event.time.date()
-        text += f" (recorded {shown(recorded)})" if recorded != event.on else ""
-        lines.append(text + (" [undone]" if event.number in card.undone else ""))
-    return lines
-
-
-def said(name: str, value: Any) -> str:
-    if value is None:
-        return f"{name} cleared"
-    if isinstance(value, bool):
-        return name if value else f"not {name}"
-    if isinstance(value, date):
-        return f"{name} {shown(value)}"
-    if name == "steps":
-        return "; ".join(f"{shown(day)} {what}" for day, what in value) or "steps cleared"
-    if name == "draft":
-        return f"draft {'/'.join(f'{hours:g}' for hours in value)}"
-    return f"{name} {value}"
+    hidden = set() if asks_agreed(config) else {"agreed"}
+    return display.history(card.events, card.undone, CLEARS, hidden)
 
 
 def table(config: Config, found: list[Card], everything: bool) -> list[str]:
@@ -312,12 +280,11 @@ def table(config: Config, found: list[Card], everything: bool) -> list[str]:
     if not chosen:
         return ["There are no cards." if everything else "There are no open cards."]
     chosen.sort(key=lambda card: (bool(card.closed), card.due or date.max, card.id))
-    rows = [["Card", "Title", "State", "Due", "Next"], ["---"] * 5]
+    rows = [["Card", "Title", "State", "Due", "Next"]]
     for card in chosen:
         due = shown(card.due) if card.due else "not known" * (card.undated and not card.closed)
         if "due" in card.plan:
             due = f"{due}, proposed {shown(card.plan['due'])}".removeprefix(", ")
         following = [f"{shown(day)} {what}" for day, what in card.plan.get("steps", [])[:1]]
         rows.append([card.id, card.title, card.state, due, *(following or [""])])
-    escaped = [[cell.replace("|", "\\|").replace("\n", " ") for cell in row] for row in rows]
-    return [f"| {' | '.join(row)} |" for row in escaped]
+    return display.table(rows)
