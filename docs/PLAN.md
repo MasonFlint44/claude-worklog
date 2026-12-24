@@ -33,6 +33,20 @@ happens outside this repository, and none of its data comes here.
 - Versions: 0.0.x, a patch bump per PR, until 0.1.0 (PR 36); `plugin.json`,
   `pyproject.toml` and the CHANGELOG agree.
 
+## Checkpoints
+
+Each PR is reviewed on its own. These look at what one PR can't show, and what they find is
+fixed in a PR of its own before the next one starts.
+
+- **After PR 11, the whole codebase:** the same thing done in two ways, code that's more
+  complicated than it needs to be, commands that differ for no reason, and whether the design
+  and the code still agree.
+- **After PR 15, a trial with Claude:** a fresh session with the sample data and ordinary
+  requests, to see whether it picks the right commands.
+- **After PR 17, security and privacy:** what's recorded, what's pushed and what could leak,
+  before any real history goes in.
+- **Before 0.1.0 (PR 36), everything once more,** with setup on a clean machine.
+
 ## Phase 0: Foundation
 
 1. **Repo skeleton.** The `plugin/` folder and its manifest, license, README, contributor
