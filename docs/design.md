@@ -35,11 +35,12 @@ Principles:
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
-  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups, records.
+  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups, records, the
+    last read of the board.
   - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
     spreadsheet.
   - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
-  - **What the user sets** is TOML: settings, tables.
+  - **What the user sets** is TOML: settings, and tables, people and channels included.
 - Layout:
 
   ```
@@ -54,7 +55,8 @@ Principles:
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
   ledgers/                               what's worked out: time
-  reference/                             people, project notes
+  board/board.jsonl                      the last read of the board, and changes since
+  projects/<project>.md                  notes on each project
   ```
 
 - **Entries** are the log, one file per session per day, so parallel sessions never write to
@@ -326,6 +328,35 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Changing what one of these says corrects it, and has no date of its own. Changing a
   decision is something that happened, so it does.
 
+### People, projects, channels and meetings
+
+- They're tables, so an add-on can bring its team's and the user can change any of them. Each
+  fact is in one row, and rows name each other by id: a project names who hears about its
+  dates, a channel names the posts it takes and the projects it's for.
+- **Who hears that a date moved** comes from the card's project, or from the `tell` setting
+  when the card has none or its project doesn't say. The card shows it, so nobody has to look
+  it up. A handover is an edit to the project's row on the day. Until then it's an action
+  item, since a planned date can move.
+- **Where a post goes:** the kinds of post are a table. A channel takes the kinds it lists, for
+  the projects it lists, or for every project. When no channel takes one, worklog says to ask
+  rather than guess.
+- **Meetings:** the calendar says when a meeting is. The table says what it needs: what to
+  prepare, how long that takes, and how many working days before. It's matched by its title.
+- **Project notes** are Markdown the user and Claude both write: what the system is, where
+  things are, and what to know before touching it. A decision, a question to ask or a person
+  has a place of its own, so the notes don't repeat them.
+
+### The board
+
+- Claude reads the board through whatever connects to it. Settings say where it is, what to
+  ask it, and how a card's link is written.
+- Worklog keeps the last read, with its time, and any change to a card seen or made since. So
+  when the board can't be read there's an answer that says how old it is. A new read
+  replaces the old one: the history is the board's.
+- It's never the word on a card. Before a card is quoted to anyone it's read again on the
+  board. That read can be saved for the one card.
+- A status the workflow doesn't have is kept as it is and named.
+
 ### Pull requests
 
 - GitHub knows which of the user's pull requests are open, whose move each one is and when
@@ -359,9 +390,10 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 
 - **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
-  the week, the calendar, kinds of day, wait types, track-record types and **standards** (practices with an id, text, on/off, their
-  numbers, the skills and card statuses they apply to, and optionally a script check). A
-  row can be added, changed, moved or turned off. `worklog guide` gives each skill the
+  the week, the calendar, kinds of day, wait types, track-record types, people, projects,
+  kinds of post, channels, meetings and **standards** (practices with an id, text, on/off,
+  their numbers, the skills and card statuses they apply to, and optionally a script check).
+  A row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.
 - Standards reach Claude only in worklog's skills, and most work happens outside them. So
   a standard the user needs kept everywhere has a check that a hook enforces. There's one
