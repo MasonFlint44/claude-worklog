@@ -118,7 +118,7 @@ RECORDS = [
     ("lesson", None, "add", 1, {"text": RETRY, "happened": "A retry never waited."}),
     ("lesson", 1, "edit", 2, {"changed": "A test for the delay.", "share": ["retro"]}),
     ("lesson", None, "add", 2, {"text": "Small changes are easier to undo.", "general": True}),
-    ("track-record", None, "add", 3, {"type": "shipped", "text": "The login fix."}),
+    ("track-record", None, "add", 3, {"type": "delivered", "text": "The login fix."}),
     ("track-record", None, "add", 3, {"type": "misses", "text": "The retry fix was a day late."}),
     ("one-on-one", None, "add", 2, {"who": "Robin", "lines": ["Liked the export button."]}),
 ]

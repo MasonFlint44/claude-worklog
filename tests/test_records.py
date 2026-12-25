@@ -12,7 +12,7 @@ from worklog import cli, clock, data, record_commands, records
 ADDS = {
     "decision": ("CSV only", "--by", "Sam"),
     "lesson": ("Check it", "--happened", "It broke"),
-    "track-record": ("shipped", "The fix"),
+    "track-record": ("delivered", "The fix"),
     "one-on-one": ("Robin", "Liked it"),
 }
 KINDS = pytest.mark.parametrize("kind", ADDS)
@@ -383,26 +383,26 @@ def test_the_general_lessons(root, capsys):
 def test_the_track_record_is_by_type_and_day(root, capsys):
     line = ("track-record", "add")
     run(capsys, *line, "misses", "Late")
-    run(capsys, *line, "shipped", "Second", "--on", "2026-03-12", "--card", "EX-1")
+    run(capsys, *line, "delivered", "Second", "--on", "2026-03-12", "--card", "EX-1")
     said = run(
-        capsys, *line, "shipped", "First", "--on", "2026-03-10", "--link", "https://example.com/1"
+        capsys, *line, "delivered", "First", "--on", "2026-03-10", "--link", "https://example.com/1"
     )
     assert said == [
         "3. First",
-        "- Shipped, Tue 2026-03-10.",
+        "- Delivered, Tue 2026-03-10.",
         "- Link: https://example.com/1",
     ]
-    shipped = [
-        "Shipped:",
+    delivered = [
+        "Delivered:",
         "- Tue 2026-03-10: First https://example.com/1 [3]",
         "- Thu 2026-03-12: Second (EX-1) [2]",
     ]
     misses = ["Misses:", "- Fri 2026-03-20: Late [1]"]
     show = ("track-record", "list")
-    assert run(capsys, *show) == [*shipped, "", *misses]
+    assert run(capsys, *show) == [*delivered, "", *misses]
     assert run(capsys, *show, "--type", "misses") == misses
     assert run(capsys, *show, "--from", "2026-03-20", "--to", "2026-03-20") == misses
-    assert run(capsys, *show, "--to", "2026-03-12") == shipped
+    assert run(capsys, *show, "--to", "2026-03-12") == delivered
     nothing = run(capsys, *show, "--type", "quality")
     assert nothing == ["The track record has nothing for that yet."]
 
@@ -410,7 +410,7 @@ def test_the_track_record_is_by_type_and_day(root, capsys):
 def test_a_type_that_is_not_there(root, capsys):
     assert run(capsys, "track-record", "list") == ["The track record has nothing yet."]
     problem = refused(capsys, root, "track-record", "add", "nope", "x")
-    assert "the track record has no type nope, only shipped, quality" in problem
+    assert "the track record has no type nope, only delivered, quality" in problem
     assert "no type nope" in refused(capsys, root, "track-record", "list", "--type", "nope")
     add(capsys, "track-record")
     assert "no type nope" in refused(capsys, root, "track-record", "edit", "1", "--type", "nope")
@@ -420,7 +420,7 @@ def test_a_type_that_is_off_takes_nothing_new(root, capsys):
     (root / "tables").mkdir()
     (root / "tables" / "track-record.toml").write_text("[quality]\non = false\n")
     problem = refused(capsys, root, "track-record", "add", "quality", "x")
-    assert "no type quality, only shipped, dates" in problem
+    assert "no type quality, only delivered, helping" in problem
 
 
 def test_a_type_that_is_gone_still_shows(root, capsys):
@@ -541,7 +541,7 @@ def test_an_edit_corrects_one_field_and_leaves_the_rest(root, capsys, kind):
 
 @pytest.mark.parametrize("link", ["example.com", "ftp://example.com", "https://a b"])
 def test_a_link_is_one(root, capsys, link):
-    args = ("track-record", "add", "shipped", "x", "--link", link)
+    args = ("track-record", "add", "delivered", "x", "--link", link)
     assert "isn't a link" in refused(capsys, root, *args)
 
 
@@ -572,7 +572,7 @@ def test_days_that_cannot_be(root, capsys, kind):
         ("decision", "add", "x", "--by"),
         ("lesson", "edit", "1", "--general", "--not-general"),
         ("lesson", "add", "x", "--not-general"),
-        ("track-record", "add", "shipped"),
+        ("track-record", "add", "delivered"),
         ("track-record", "end", "1", "--why", "x"),
         ("one-on-one", "add", "Robin"),
         ("one-on-one", "edit", "1", "--text", "x"),
