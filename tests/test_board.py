@@ -111,6 +111,7 @@ def test_one_card(root, monkeypatch, capsys):
         "- Status: not known",
         "- Due: not known",
         "- https://example.com/EX-3",
+        "- In the read of the board Fri 2026-03-20 10:00 (2 days ago).",
         AGAIN,
     ]
     assert NO_STATUS in run(capsys, "show", "EX-2")
@@ -155,13 +156,14 @@ def test_a_read_with_a_mistake_leaves_the_last_one(root, monkeypatch, capsys, te
 def test_what_a_board_has_is_kept(root, monkeypatch, capsys):
     """One odd card doesn't cost the rest of the read."""
     odd = [
-        {"card": 12, "title": " a\tb\nc\x07 | \ud800", "status": None, "due": None},
-        {"card": "EX-2 ", "title": None, "status": " "},
+        {"card": 12, "title": " a\tb\nc\x07 | \ud800", "status": "\x07 ", "due": None},
+        {"card": "EX-2 ", "title": None, "status": None},
     ]
     assert save(monkeypatch, capsys, odd) == ["Saved 2 cards."]
     said = run(capsys)
     assert said[3:5] == ["| 12 | a b c \\| ? |  | none |", "| EX-2 |  |  |  |"]
-    run(capsys, "card", " ex-2", "--status", "In  Progress")
+    assert run(capsys, "show", "ex-2 ")[0] == "EX-2"
+    run(capsys, "card", " ex-2", "--status", "\x07In  Progress")
     assert run(capsys)[4].startswith("| EX-2 |  | In Progress |  | status ")
 
 

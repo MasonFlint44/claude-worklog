@@ -36,6 +36,11 @@ class OnBoard:
     times: dict[str, datetime] = field(default_factory=dict)
     changed: dict[str, datetime] = field(default_factory=dict)  # the ones since the whole read
 
+    @property
+    def known(self) -> bool:
+        """Whether there's anything to say with the time it was read."""
+        return bool(self.about.keys() & {"status", "due"})
+
 
 @dataclass
 class Board:
@@ -130,8 +135,9 @@ def clean(row: dict[str, Any]) -> None:
 
 
 def shown(text: str) -> str:
-    line = one_line(text).encode("utf-8", "replace").decode()
-    return "".join(c for c in line if unicodedata.category(c) != "Cc")
+    """The text on one line, without what can't be shown."""
+    text = "".join(" " if unicodedata.category(c) == "Cc" else c for c in text)
+    return one_line(text.encode("utf-8", "replace").decode())
 
 
 def save(root: Path, rows: list[dict[str, Any]], now: datetime | None = None) -> None:

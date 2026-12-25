@@ -850,6 +850,16 @@ def test_a_card_taken_back_is_said(root, capsys):
     assert said == ["EX-1 isn't in worklog any more."]
 
 
+def test_an_edit_of_only_a_field_from_a_later_version_is_read(root, capsys):
+    happened(root, ("add", 9, {"title": "Export"}))
+    path = root / "cards" / "EX-1.jsonl"
+    row = {**json.loads(path.read_text()), "number": 2, "what": "edit", "size": "big"}
+    del row["title"]
+    with path.open("a") as out:
+        out.write(json.dumps(row) + "\n")
+    assert run(capsys, "show", "EX-1")[0] == "EX-1: Export"
+
+
 def test_a_kind_that_is_gone_is_still_shown(root, capsys):
     happened(root, ("add", 9, {"title": "Export", "kind": "old-kind"}))
     assert run(capsys, "show", "EX-1")[0] == "EX-1: Export (old-kind)"

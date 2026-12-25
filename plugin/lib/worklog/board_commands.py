@@ -30,10 +30,11 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             found = read(root, problems)
             if found is None:
                 return [*never(problems), *how(config)]
-            card = found.card(card_id)
+            card = found.card(board.shown(card_id))
             if card is None:
                 return [f"{card_id} wasn't in the read of the board {at(found.read)}."]
-            return [*about(config, card), AGAIN]
+            read_at = [f"- In the read of the board {at(found.read)}."] * (not card.known)
+            return [*about(config, card), *read_at, AGAIN]
         case ["save"], options if not options:
             rows = board.rows_in(sys.stdin.read())
             board.save(root, rows)

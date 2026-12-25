@@ -58,14 +58,15 @@ def a_project(config: Config, project: str) -> str:
     there = config.rows("projects")
     if project not in there:
         known = f"only {', '.join(there)}" if there else "and none in the projects table yet"
-        raise EventError(f"there's no project called {project}, {known}")
+        raise EventError(". ".join([f"there's no project called {project}, {known}", *off(config)]))
     return project
 
 
 def a_post(config: Config, post: str) -> str:
     there = config.rows("posts")
     if post not in there:
-        raise EventError(f"there's no kind of post called {post}, only {', '.join(there)}")
+        known = f"there's no kind of post called {post}, only {', '.join(there)}"
+        raise EventError(". ".join([known, *off(config)]))
     return post
 
 
@@ -127,7 +128,8 @@ def told(config: Config, project: str) -> list[str]:
     """Who hears that a date moved, and how they like to. It says when that isn't known."""
     if project and project not in config.rows("projects"):
         return [
-            f"- Who hears when a date moves isn't known: {project} isn't in the projects table."
+            f"- Who hears when a date moves isn't known: {project} isn't in the projects table,"
+            " or is off."
         ]
     lines = []
     for person, row in reference.to_tell(config, project).items():

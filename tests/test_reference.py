@@ -417,8 +417,16 @@ def test_with_an_add_on_off_every_answer_says_what_it_may_lack(root, monkeypatch
         assert run(capsys, *args)[-1] == OFF
     maybe = "- Who hears when a date moves may be set by an add-on that isn't on here."
     assert run(capsys, "card", "add", "EX-2", "Page")[-1] == maybe
+    for args in (
+        ("project", "show", "x"),
+        ("channels", "x"),
+        ("card", "add", "EX-3", "x", "--project", "x"),
+    ):
+        assert OFF in refused(capsys, *args)
     write(root, projects="", channels="", meetings="")
-    unknown = "- Who hears when a date moves isn't known: export isn't in the projects table."
+    unknown = (
+        "- Who hears when a date moves isn't known: export isn't in the projects table, or is off."
+    )
     assert unknown in run(capsys, "card", "show", "EX-1")
 
 
