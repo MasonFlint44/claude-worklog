@@ -1,0 +1,8 @@
+# The projects cards belong to. `tell` is who hears when a card's date moves, by their ids in
+# the people table; without it, the `tell` setting is used. There are none until the user or
+# an add-on adds them:
+#
+#     [export]
+#     name = "Export"
+#     text = "Getting data out as files."
+#     tell = ["robin"]

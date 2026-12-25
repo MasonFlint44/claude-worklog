@@ -130,12 +130,12 @@ fixed in a PR of its own before the next one starts.
     flag, what changed because of each and where it's still to be shared; the track record,
     of what the user's work amounted to, its types a table (Delivered, Quality, Helping
     others, Initiative, Feedback, Misses); the 1:1 record.
-11. **Reference data and project notes.** People, and who to tell about date changes
-    for each card or project; recurring meetings and their prep timing; channels for
-    each kind of post; the board query and the cached board read (its read time, the card
-    changes recorded since added on reading, a fallback when the board is down, a re-read
-    before quoting a card; a status the workflow doesn't have is kept and named); project
-    notes.
+11. **Reference data and project notes.** As in `design.md`: tables of people, projects,
+    kinds of post, channels and meetings; a card's project, and who hears when its date
+    moves; where a post goes; when a meeting's prep is due. The board's settings and
+    `worklog board`, the last read of it (its read time, card changes recorded since added
+    on reading, a fallback when the board is down, a reminder to read a card again before
+    quoting it; a status the workflow doesn't have is kept and named). Project notes.
 
 ## Phase 2: Recording
 
@@ -148,7 +148,9 @@ fixed in a PR of its own before the next one starts.
     and a timing test.
 13. **Action hook.** Commits, PRs opened, marked ready and merged, reviews posted, card
     comments and moves, messages sent, deploys, from a table add-ons extend, covering both
-    connector and plugin tool names, so the board read can show Claude's own card changes.
+    connector and plugin tool names, so the board read can show Claude's own card changes,
+    and keep one made in another session while the board was being read. Before the first
+    read there's nothing to add a change to.
     Fixtures are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.

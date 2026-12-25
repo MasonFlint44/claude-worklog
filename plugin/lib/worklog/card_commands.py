@@ -12,13 +12,14 @@ from worklog.cards import Card, CardError, Move
 from worklog.config import Config
 from worklog.dates import a_date, shown
 from worklog.display import person, who_in
+from worklog.reference_commands import a_project, names, told
 
 FLAGS = {"all", "agreed", "not-agreed", "dropped"}
 REPEATED = {"step"}
 # Each command's arguments after the card, and its options besides --on and --why.
 COMMANDS: dict[str, tuple[list[str], set[str]]] = {
-    "add": (["title"], {"kind"}),
-    "edit": ([], {"title", "kind"}),
+    "add": (["title"], {"kind", "project"}),
+    "edit": ([], {"title", "kind", "project"}),
     "start": ([], set()),
     "block": ([], set()),
     "pause": ([], {"by", "told"}),
@@ -66,6 +67,8 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             if "kind" in fields and fields["kind"] not in config.rows("card-kinds"):
                 kinds = ", ".join(config.rows("card-kinds"))
                 raise CardError(f"there's no kind of card called {fields['kind']}, only {kinds}")
+            if fields.get("project"):
+                a_project(config, fields["project"])
             on = fields.pop("on", None) or a_date()
             after = cards.record(
                 root, card_id, command, on, ask_agreed=asks_agreed(config), **fields
@@ -103,6 +106,8 @@ def fields_in(command: str, texts: dict[str, Any]) -> dict[str, Any]:
             fields[name] = one_line(text) if isinstance(text, str) else text
     if command == "due" and fields["date"] is None:
         del fields["date"]
+    if command == "edit" and fields.get("project") == "none":
+        fields["project"] = None
     if command == "note" and fields["text"] == "none":
         del fields["text"]
     return fields
@@ -170,6 +175,12 @@ def about(config: Config, card: Card) -> list[str]:
     lines += [f"- {line}" for line in planned(card)]
     if card.note:
         lines.append(f"- Note: {card.note}")
+    if card.project:
+        lines.append(f"- Project: {names(config, 'projects', [card.project])}")
+    if link := config.settings["card_link"].value:
+        lines.append(f"- {link.replace('{card}', card.id)}")
+    if not card.closed:
+        lines += told(config, card.project)
     return lines
 
 

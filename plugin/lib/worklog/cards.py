@@ -42,8 +42,8 @@ REQUIRED: dict[str, dict[str, type]] = {
 }
 OPTIONAL: dict[str, dict[str, type]] = {
     "pause": {"told": date},
-    "add": {"kind": str},
-    "edit": {"title": str, "kind": str},
+    "add": {"kind": str, "project": str},
+    "edit": {"title": str, "kind": str, "project": str},  # no project clears it
     "due": {"date": date, "told": date, "agreed": bool},  # no date: it isn't known yet
     "estimate": {"draft": list, "left": float},
     "note": {"text": str},  # without one, it's cleared
@@ -52,7 +52,9 @@ OPTIONAL: dict[str, dict[str, type]] = {
 }
 USER = "user"  # who decided a pause, when it was them
 NEEDS = {"why": "a reason", "by": "who decided it"}
-FIELDS = Fields(REQUIRED, OPTIONAL, NEEDS, {"plan": {"start", "due", "deploy"}})
+FIELDS = Fields(
+    REQUIRED, OPTIONAL, NEEDS, {"plan": {"start", "due", "deploy"}, "edit": {"project"}}
+)
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ class Card:
     undone: set[int]
     title: str = ""
     kind: str = ""
+    project: str = ""
     started: date | None = None
     closed: date | None = None
     dropped: bool = False
@@ -196,6 +199,9 @@ def record(
     new date was agreed."""
     now = now or clock.now()
     check(what, about)
+    # Only asked now: a saved one can be all about a field that a later version added.
+    if what == "edit" and not about.keys() - {"why"}:
+        raise CardError("`edit` needs a title, a kind or a project")
     dates = [on, *(value for value in about.values() if isinstance(value, date))]
     dates += [day for day, _ in about.get("steps", [])]
     check_dates(now.date(), dates, (on, about.get("told")))
@@ -287,10 +293,9 @@ def add(card: Card, event: Event) -> None:
 
 
 def edit(card: Card, event: Event) -> None:
-    if not event.about.keys() & {"title", "kind"}:
-        raise CardError("`edit` needs a title or a kind")
     card.title = event.about.get("title", card.title)
     card.kind = event.about.get("kind", card.kind)
+    card.project = event.about.get("project", card.project) or ""
 
 
 def start(card: Card, event: Event) -> None:

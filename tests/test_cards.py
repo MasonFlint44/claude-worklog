@@ -137,7 +137,7 @@ def test_what_happened_earlier_can_be_recorded_later(root):
             "2026-03-09 is before that due date was set, on 2026-03-10",
         ),
         ([ADDED, ("close", 10), ("start", 10)], "if this came before that, undo it"),
-        ([ADDED, ("edit", 10)], "needs a title or a kind"),
+        ([ADDED, ("edit", 10)], "needs a title, a kind or a project"),
         ([ADDED, ("plan", 10, {"why": "x"})], "`plan` needs a start"),
         ([ADDED, ("start", 10, {"title": "x"})], "`start` has no title"),
         ([ADDED, ("start", 21)], "2026-03-21 hasn't come yet"),
@@ -848,6 +848,16 @@ def test_a_card_taken_back_is_said(root, capsys):
     run(capsys, "add", "EX-1", "Export")
     said = run(capsys, "undo", "EX-1", "1", "--why", "x")
     assert said == ["EX-1 isn't in worklog any more."]
+
+
+def test_an_edit_of_only_a_field_from_a_later_version_is_read(root, capsys):
+    happened(root, ("add", 9, {"title": "Export"}))
+    path = root / "cards" / "EX-1.jsonl"
+    row = {**json.loads(path.read_text()), "number": 2, "what": "edit", "size": "big"}
+    del row["title"]
+    with path.open("a") as out:
+        out.write(json.dumps(row) + "\n")
+    assert run(capsys, "show", "EX-1")[0] == "EX-1: Export"
 
 
 def test_a_kind_that_is_gone_is_still_shown(root, capsys):

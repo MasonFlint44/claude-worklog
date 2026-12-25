@@ -1,0 +1,9 @@
+# Where posts go. `posts` is the kinds a channel takes, by their ids in the posts table, and
+# `projects` the ones it's for; without it, it's for all of them. There are none until the
+# user or an add-on adds them:
+#
+#     [export-team]
+#     name = "#export-team"
+#     text = "The export project's own channel."
+#     posts = ["known-issue", "deploy-outcome"]
+#     projects = ["export"]

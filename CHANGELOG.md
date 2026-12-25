@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.11 — 2026-12-24
+
+- Tables of `people`, `projects`, kinds of `posts`, `channels` and `meetings`, which an add-on
+  can add to.
+- A card can have a project. `worklog card` says who to tell when its date moves: whoever its
+  project names, or the new `tell` setting.
+- `worklog project` shows a project's people, channels, meetings and open cards, and keeps
+  notes on it. `worklog channels` says where a kind of post goes, and `worklog meetings` what
+  a meeting needs and when its prep is due.
+- `worklog board` keeps the last read of the board, says how old it is, and adds any card
+  changed or read again since. The `board`, `board_query` and `card_link` settings say where
+  it is, what to ask it and how a card's link is written.
+
 ## 0.0.10 — 2026-12-24
 
 - `worklog decision` keeps what was decided, by whom and why. A change takes the old one's place

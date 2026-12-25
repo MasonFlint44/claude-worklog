@@ -11,8 +11,9 @@ worklog dates release [DATE]  the first day from DATE (today without it) to rele
     --risky                   for a change that isn't low-risk
 worklog card list [--all]     the open cards, or every card
 worklog card show CARD        where a card stands, and what happened to it, by number
-worklog card add CARD TITLE [--kind KIND]
-worklog card edit CARD [--title TITLE] [--kind KIND]
+worklog card add CARD TITLE [--kind KIND] [--project PROJECT]
+worklog card edit CARD [--title TITLE] [--kind KIND] [--project PROJECT]
+                              its project, by its id in the projects table; `none` clears it
 worklog card start CARD
 worklog card block CARD       something's in the way; needs --why
 worklog card pause CARD --by WHO
@@ -98,6 +99,23 @@ worklog decision undo N E     take back its event E, recorded by mistake; needs 
                               both also for lesson, track-record and one-on-one
     --why REASON              with any that records something
     --on DATE                 with those too, except edit, which has no date
+worklog board                 the board as last read, and how to read it
+worklog board show CARD       one card on it, and as of when
+worklog board save            keep what was just read from the board, in place of the last
+                              read: JSON on stdin, a list with each card's `card`, `title`,
+                              `status` and `due` (YYYY-MM-DD, or null without one)
+worklog board card CARD [--status STATUS] [--due DATE] [--title TITLE]
+                              what one card says now, after a change to it or reading it
+                              again; `--due none` when it has none
+worklog project list          the projects, who hears about their dates, and if they have notes
+worklog project show PROJECT  one of them: who to tell, its channels, meetings and open cards
+worklog project notes PROJECT the file with its notes, made if there's none, to read or change
+worklog channels [POST]       the channels, or where a kind of post goes (posts table)
+    --project PROJECT         for that project
+    --card CARD               for that card's project
+worklog meetings              the recurring meetings and what each needs
+worklog meetings TITLE --on DATE
+                              what the one on that date needs, and when its prep is due
 worklog sync [MESSAGE]        commit what changed in the data folder
     --push                    and push it, if there's a remote
     --if-due                  only if the last sync was `sync_minutes` ago
@@ -123,6 +141,7 @@ from typing import Any
 
 from worklog import (
     addons,
+    board_commands,
     card_commands,
     clock,
     config,
@@ -136,6 +155,7 @@ from worklog import (
     plans,
     record_commands,
     recording,
+    reference_commands,
     sync,
 )
 
@@ -335,7 +355,7 @@ Answer = Callable[[Path, config.Config, list[str], list[str]], list[str] | None]
 
 
 def run_records(answer: Answer, args: list[str]) -> int:
-    """A command that records or shows cards, follow-ups or records."""
+    """A command that records or shows something in the data folder."""
     root = paths.data_folder()
     if root is None:
         return no_data_folder()
@@ -490,6 +510,10 @@ def main(argv: list[str]) -> int:
         return run_records(follow_up_commands.answer, argv)
     elif command and command[0] in record_commands.COMMANDS:
         return run_records(record_commands.answer, argv)
+    elif command and command[0] in reference_commands.COMMANDS:
+        return run_records(reference_commands.answer, argv)
+    elif command == ["board"]:
+        return run_records(board_commands.answer, argv[1:])
     elif command == ["sync"]:
         return run_sync(argv[1:])
     elif argv == ["addons"]:

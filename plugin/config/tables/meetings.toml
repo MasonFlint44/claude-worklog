@@ -1,0 +1,11 @@
+# Recurring meetings. `name` is the title in the calendar, which says when they are. `prep` is
+# what to prepare, `prep_minutes` how long that takes, and `prep_days` how many working days
+# before the meeting it's due: 1 without it, and 0 for the same day. There are none until the
+# user or an add-on adds them:
+#
+#     [export-sync]
+#     name = "Export weekly sync"
+#     people = ["robin"]
+#     project = "export"
+#     prep = "What moved since the last one, and anything new to show."
+#     prep_minutes = 10

@@ -82,12 +82,17 @@ def missing(config: Config, passed: list[Day]) -> list[str]:
         lines.append(f"Any dates from add-ons that aren't on here weren't counted: {off}.")
         tables = ("calendar.toml: ", "day-kinds.toml: ")
         lines += [f"- {line}" for line in config.waiting if any(name in line for name in tables)]
+    return lines + holidays(config, passed)
+
+
+def holidays(config: Config, passed: list[Day]) -> list[str]:
+    """Whether the calendar may be missing holidays for those days."""
     last = days.last_holiday(config)
     if last is None:
-        lines.append("There are no holidays in the calendar, so none were taken into account.")
-    elif any(day.date > last for day in passed):
-        lines.append(f"The calendar's last holiday is {shown(last)}; later ones may be missing.")
-    return lines
+        return ["There are no holidays in the calendar, so none were taken into account."]
+    if any(day.date > last for day in passed):
+        return [f"The calendar's last holiday is {shown(last)}; later ones may be missing."]
+    return []
 
 
 def a_date(text: str | None = None) -> date:
