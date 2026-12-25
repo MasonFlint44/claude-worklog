@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Set
 from typing import Any
 
+from worklog.events import EventError
+
 
 def parse(
     args: list[str], options: Set[str], flags: Set[str] = frozenset(), many: Set[str] = frozenset()
@@ -32,3 +34,9 @@ def parse(
 
 def one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def whole_number(text: str, what: str) -> int:
+    if not text.isdecimal() or len(text) > 9:
+        raise EventError(f"{text!r} isn't {what}")
+    return int(text)

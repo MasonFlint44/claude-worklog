@@ -7,9 +7,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from worklog import cards, data, days, follow_ups
-from worklog.arguments import one_line, parse
-from worklog.card_commands import said
+from worklog import cards, data, days, display, follow_ups
+from worklog.arguments import one_line, parse, whole_number
 from worklog.config import Config
 from worklog.dates import a_date, shown
 from worklog.events import EventError
@@ -64,7 +63,7 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
                 return table(config, found) if found else ["There are no open follow-ups."]
             return what_is_due(config, found, all_read=not problems)
         case ["follow-ups", "show", number], options if not options:
-            wanted = a_number(number)
+            wanted = whole_number(number, "a follow-up's number")
             for item in read(root, problems):
                 if item.id == wanted:
                     return [*about(config, item), "", "What happened:", *history(item)]
@@ -75,7 +74,7 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             if command != "add":
                 if not given:
                     return None
-                number = a_number(given.pop(0))
+                number = whole_number(given.pop(0), "a follow-up's number")
             if len(given) != len(names) or options.keys() - allowed - {"on", "why"}:
                 return None
             fields = fields_in(root, what, {**dict(zip(names, given, strict=True)), **options})
@@ -98,12 +97,6 @@ def read(root: Path, problems: list[str]) -> list[FollowUp]:
         return follow_ups.read_all(root, problems)
 
 
-def a_number(text: str) -> int:
-    if not text.isdecimal() or len(text) > 9:
-        raise EventError(f"{text!r} isn't a follow-up's number")
-    return int(text)
-
-
 def fields_in(root: Path, what: str, texts: dict[str, str]) -> dict[str, Any]:
     """The event's fields, from the text they were given as."""
     fields: dict[str, Any] = {}
@@ -113,7 +106,7 @@ def fields_in(root: Path, what: str, texts: dict[str, str]) -> dict[str, Any]:
         if name in DATES:
             fields[name_there] = None if text == "none" and what == "by" else a_date(text)
         elif name == "event":
-            fields[name] = a_number(text)
+            fields[name] = whole_number(text, "an event's number")
         elif text == "none" and what == "edit" and name in follow_ups.CLEARS:
             fields[name] = None
         elif name == "card":  # as it was first written, when it's in worklog
@@ -251,23 +244,13 @@ def what_is_due(config: Config, found: list[FollowUp], all_read: bool = True) ->
 
 def table(config: Config, found: list[FollowUp]) -> list[str]:
     """By when each is due, and then the closed ones, the latest first."""
-    rows = [["#", "What", "State"], ["---"] * 3]
+    rows = [["#", "What", "State"]]
     dates = {item.id: follow_ups.due(config, item) or date.min for item in found}
     still = sorted((i for i in found if not i.closed), key=lambda i: (dates[i.id], i.id))
     over = sorted((i for i in found if i.closed), key=lambda i: (i.closed, i.id), reverse=True)
     rows += [[str(item.id), title(item), standing(config, item)] for item in [*still, *over]]
-    return [f"| {' | '.join(cell.replace('|', chr(92) + '|') for cell in row)} |" for row in rows]
+    return display.table(rows)
 
 
 def history(item: FollowUp) -> list[str]:
-    lines = []
-    for event in item.events:
-        parts = [said(name, value) for name, value in event.about.items() if name != "why"]
-        if event.what == "by" and "date" not in event.about:
-            parts.append("cleared")
-        text = f"{event.number}. {shown(event.on)} {event.what}"
-        text += "".join(f", {part}" for part in parts) + (f": {event.why}" if event.why else "")
-        recorded = event.time.date()
-        text += f" (recorded {shown(recorded)})" if recorded != event.on else ""
-        lines.append(text + (" [undone]" if event.number in item.undone else ""))
-    return lines
+    return display.history(item.events, item.undone, {"by": "date"})

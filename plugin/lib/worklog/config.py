@@ -69,6 +69,7 @@ REQUIRED = {
     "day-kinds": {"text": str},
     "calendar": {"kind": str, "start_date": date},
     "wait-types": {"name": str, "text": str},
+    "track-record": {"name": str, "text": str},
 }
 OPTIONAL = {
     "standards": {"skills": list, "statuses": list},
@@ -80,6 +81,7 @@ OPTIONAL = {
     "day-kinds": {"works": bool, "cards": bool, "releases": bool, "risky_releases": bool},
     "calendar": {"end_date": date, "start_time": Time, "end_time": Time},
     "wait-types": {"first_nudge": int, "later_nudges": int, "how": str},
+    "track-record": {},
 }
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MOST_WAIT = 250  # working days before a nudge, about a year

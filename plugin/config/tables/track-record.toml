@@ -1,0 +1,26 @@
+# What a line of the track record can be about. `text` says what goes in each. A line goes under
+# the one type that fits it best.
+
+[delivered]
+name = "Delivered"
+text = "Finished work, including an investigation that settled a question: what's different for someone now, with a number if there is one. A sign-off or a date beaten is part of this line."
+
+[quality]
+name = "Quality"
+text = "A problem caught before anyone else hit it, or something that now prevents one. Not a routine sign-off."
+
+[helping]
+name = "Helping others"
+text = "One specific case and what came of it, such as a review that caught a bug or getting someone unstuck. Not a count of reviews."
+
+[initiative]
+name = "Initiative"
+text = "Something the user started or took on without being asked, and what came of it: something made, a problem raised and dealt with, a gap filled that nobody owned, or a better way of working."
+
+[feedback]
+name = "Feedback"
+text = "What someone said about the user's work, good or bad, with who and whether it's quoted or passed on."
+
+[misses]
+name = "Misses"
+text = "What went wrong or was late, when it affected someone or keeps happening, said as plainly as a win, and what changed because of it."

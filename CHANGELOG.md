@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.10 — 2026-12-24
+
+- `worklog decision` keeps what was decided, by whom and why. A change takes the old one's place
+  and keeps it below. One can end on a date, when a card is closed, or when something happens.
+- `worklog lesson` keeps what was learned, from what, what changed because of it, and where it's
+  still to be shared. A general one is a principle.
+- `worklog track-record` keeps what your work amounted to, a line and a link each, by type. The
+  types are the `track-record` table, which an add-on can add to.
+- `worklog one-on-one` keeps what was said in each 1:1.
+
 ## 0.0.9 — 2026-12-24
 
 - `worklog wait` keeps what someone else owes you: who, what it's for, where it was asked and

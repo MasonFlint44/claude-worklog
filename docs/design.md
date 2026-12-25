@@ -35,7 +35,7 @@ Principles:
 - A git repository: local only, or with a private remote. Setup refuses a public remote.
 - One machine writes. More than one is on the roadmap.
 - Formats, by what the files are for:
-  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups.
+  - **What scripts record** is JSONL: entries, day plans, cards, follow-ups, records.
   - **Numbers to add up** are CSV: the ledgers. The columns are named once, and it opens in a
     spreadsheet.
   - **Writing** is Markdown: wraps, preps, debriefs, drafts, project notes.
@@ -50,6 +50,7 @@ Principles:
   plans/<workday>.jsonl                  day plans
   cards/<card>.jsonl                     what happened to each card
   follow-ups/follow-ups.jsonl            waits and action items
+  records/<kind>.jsonl                   decisions, lessons, the track record, 1:1s
   wraps/<workday>.md, <week>.md          daily and weekly wraps
   meetings/  drafts/                     preps and debriefs; text not posted yet
   ledgers/                               what's worked out: time
@@ -298,6 +299,33 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   pattern, which moving it once doesn't change. Dates already missed aren't made up.
 - The sweep is over when nothing is due today or earlier.
 
+### Decisions, lessons, the track record and 1:1s
+
+- Four lists, each numbered from 1: **decisions**, **lessons**, the **track record** and the
+  **1:1 record**. What happened to each is saved once and only added to, like a card's. They
+  share a folder and code called `records`, but that isn't a name anyone has to know: commands,
+  skills and docs call each list by its own.
+- A decision says who made it. When it changes, the new one takes its place under the same
+  number and the old one stays below it, so there's one line that's in force and no two can
+  disagree.
+- A decision can end by itself: on a date, that day included, or when a card is closed. It can
+  also end when something else happens, which worklog can't see, so it says to end it then. The
+  end is that decision's own: one that takes its place has another, or none. One that would
+  already be over when it's made isn't saved, since nobody would see it.
+- A lesson says what happened, what was learned and what changed because of it. One that nothing
+  has changed for says so. A general one is a principle, so it needs no incident. Where a lesson
+  is still to be shared, such as a retro, is kept until it has been.
+- The track record is one line for each thing the user's work amounted to, with a link, and
+  what went wrong is in it as plainly as what went well. Its types are a table: delivered,
+  quality, helping others, initiative, feedback and misses. A line says what came of the work,
+  not that the process was followed, so routine sign-offs, counts of reviews and small slips
+  that affected nobody stay out, unless they keep happening. How dates went is worked out
+  from the cards.
+- The 1:1 record is what was said, by date and person. A question to ask next time is a
+  follow-up, and a decision made there is a decision, so each has one home.
+- Changing what one of these says corrects it, and has no date of its own. Changing a
+  decision is something that happened, so it does.
+
 ### Pull requests
 
 - GitHub knows which of the user's pull requests are open, whose move each one is and when
@@ -318,6 +346,9 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   again: a block that has begun can end early or run longer, and one that's over can't
   change. Work is matched by what it's on, not by the slot: the planned card done two hours
   later was planned.
+- The **reserve** is time the plan keeps free for what comes up: unplanned work, and things
+  that run over. Unplanned is the work itself, and the tag for it. The wrap compares the two,
+  which shows whether enough is set aside.
 - A plan that's kept up to date would make any day look good, so the wrap also lists what
   was added, moved and dropped once the day was going. Changes before the first block begins
   are still making the plan.
@@ -328,7 +359,7 @@ Three kinds, each with stable ids, layered defaults → add-ons → user:
 
 - **Settings:** single values, each with a type, default and description.
 - **Tables:** rows such as categories, card kinds, the card workflow, deploy steps,
-  the week, the calendar, kinds of day, wait types and **standards** (practices with an id, text, on/off, their
+  the week, the calendar, kinds of day, wait types, track-record types and **standards** (practices with an id, text, on/off, their
   numbers, the skills and card statuses they apply to, and optionally a script check). A
   row can be added, changed, moved or turned off. `worklog guide` gives each skill the
   standards that are on and apply to it.

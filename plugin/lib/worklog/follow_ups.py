@@ -27,6 +27,7 @@ from worklog.events import (
     EventError,
     Fields,
     check_dates,
+    events_by_id,
     row_of,
     undone_in,
 )
@@ -121,7 +122,7 @@ def read_all(root: Path, problems: list[str]) -> list[FollowUp]:
     path = data.folder(root, "follow-ups") / FILE
     unread: list[str] = []
     found = []
-    for number, events in events_in(path, unread).items():
+    for number, events in events_by_id(path, unread, FIELDS, check).items():
         try:
             found.append(replay(number, events))
         except EventError as error:
@@ -129,29 +130,6 @@ def read_all(root: Path, problems: list[str]) -> list[FollowUp]:
                 problems.append(f"{path}: {number}: {error}")
     problems += unread
     return [item for item in found if item]
-
-
-def events_in(path: Path, problems: list[str]) -> dict[int, list[Event]]:
-    """Every follow-up's events, by its id."""
-    found: dict[int, list[Event]] = {}
-    for row in files.read_lines(path, problems, times=("time",)):
-        try:
-            number, event = event_in(row)
-            found.setdefault(number, []).append(event)
-        except (EventError, KeyError, TypeError, ValueError):
-            problems.append(f"couldn't read the event at {row.get('time')} in {path}")
-    return found
-
-
-def event_in(row: dict[str, Any]) -> tuple[int, Event]:
-    """A saved event, and which follow-up it's for. Raises when a field is missing or isn't
-    what it should be."""
-    what = row["what"]
-    if type(row["id"]) is not int or type(row["number"]) is not int or what not in REQUIRED:
-        raise TypeError
-    about = FIELDS.about_in(row)
-    check(what, about)
-    return row["id"], Event(row["number"], row["time"], what, date.fromisoformat(row["on"]), about)
 
 
 def check(what: str, about: dict[str, Any]) -> None:
@@ -194,7 +172,7 @@ def record(
     with data.locked(root):
         problems: list[str] = []
         path = data.folder(root, "follow-ups") / FILE
-        there = events_in(path, problems)
+        there = events_by_id(path, problems, FIELDS, check)
         if problems:  # what's missing could be what this doesn't fit, or have the next number
             raise EventError("; ".join(problems))
         if number is None:

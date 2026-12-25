@@ -124,7 +124,8 @@ def test_a_later_nudge_can_have_its_own_number_or_the_first(root, capsys):
 
 def test_the_last_nudge_counts_whichever_was_recorded_last(root, capsys):
     wait(capsys)
-    run(capsys, "wait", "nudged", "1", "--on", "2026-03-17")
+    said = run(capsys, "wait", "nudged", "1", "--on", "2026-03-17")
+    assert "nudged Tue 2026-03-17; nudge on" in said[1]
     said = run(capsys, "wait", "nudged", "1", "--on", "2026-03-12")
     assert "nudged Tue 2026-03-17 (2 times); nudge on Fri 2026-03-20 (today)." in said[1]
 

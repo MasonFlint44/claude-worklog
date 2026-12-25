@@ -33,6 +33,23 @@ happens outside this repository, and none of its data comes here.
 - Versions: 0.0.x, a patch bump per PR, until 0.1.0 (PR 36); `plugin.json`,
   `pyproject.toml` and the CHANGELOG agree.
 
+## Checkpoints
+
+Each PR is reviewed on its own. These look at what one PR can't show, and what they find is
+fixed in a PR of its own before the next one starts.
+
+- **After PR 11, the whole codebase:** the same thing done in two ways, code that's more
+  complicated than it needs to be, commands that differ for no reason, and whether the design
+  and the code still agree.
+- **After PR 15, a trial with Claude:** a fresh session with the sample data and ordinary
+  requests, to see whether it picks the right commands.
+- **After PR 17, security and privacy:** what's recorded, what's pushed and what could leak,
+  before any real history goes in.
+- **After PR 26, a pretend week with Claude,** from Monday's plan to the weekly wrap, to see
+  whether each day feeds the next and small mistakes build up. And the whole codebase again,
+  before the rest of the skills copy how the daily ones are built.
+- **Before 0.1.0 (PR 36), everything once more,** with setup on a clean machine.
+
 ## Phase 0: Foundation
 
 1. **Repo skeleton.** The `plugin/` folder and its manifest, license, README, contributor
@@ -107,10 +124,12 @@ happens outside this repository, and none of its data comes here.
    to it saved like a card's; wait types, a table with their nudge timing; action items that
    repeat; a wait that can name its pull request, without reading GitHub; `worklog follow-ups`,
    what's due and what to do about it, with the reminder to look for an answer before nudging.
-10. **Records.** Decisions (one current line each, optional expiry); lessons, with a
-    "general" flag; the track record, of what the user's work amounted to (Shipped,
-    Quality, Dates, Helping others, Initiative, Feedback, Misses; one line and a link
-    each); the 1:1 record.
+10. **Decisions, lessons, the track record and 1:1s.** As in `design.md`: `worklog decision`,
+    `worklog lesson`, `worklog track-record` and `worklog one-on-one`. Decisions, each with who
+    made it, what it was before and, optionally, when it ends; lessons, with a "general"
+    flag, what changed because of each and where it's still to be shared; the track record,
+    of what the user's work amounted to, its types a table (Delivered, Quality, Helping
+    others, Initiative, Feedback, Misses); the 1:1 record.
 11. **Reference data and project notes.** People, and who to tell about date changes
     for each card or project; recurring meetings and their prep timing; channels for
     each kind of post; the board query and the cached board read (its read time, the card
@@ -183,23 +202,24 @@ happens outside this repository, and none of its data comes here.
     rather than showing an empty list. Fixtures are captured, cleaned answers from `gh`.
 23. **`daily-plan`.** Missed routines first (yesterday's plan, wrap, weekly wrap; an offer
     to record a missed 1:1 debrief); the calendar under the privacy rule; the schedule
-    (timed items, clashes, what the day opens and closes with, the focus block; the hold and
-    the stretch list as settings); the board read compared with worklog's cards; the WIP
+    (timed items, clashes, what the day opens and closes with, the focus block; the reserve
+    and the stretch list as settings); the board read compared with worklog's cards; the WIP
     limit and silent cards when those standards are on; paused cards, and for how long;
     deploy steps due; the follow-ups due; the user's PRs that need them (drafts to read or
     finish, feedback to answer, ones to merge), the nudges due on the rest, and the reviews
     they owe; meeting prep due. The command that saves a plan refuses an unknown category or
     a blank name.
-24. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the time
-    line, and questions about gaps and sessions whose card isn't known, each with a best
-    guess from the session, saved only once the user confirms it; the checkpoint (do the
-    hours left, at today's pace plus waits, still fit before the due date? If not, hold or
-    move); reviews given, including ones submitted by hand on GitHub, and reviews still
-    owed; the user's own PRs, drafts included; decisions, waits and track-record lines
-    filed, a decision replacing the one it overrides; card comment drafts; the ledgers;
-    deploy steps and key dates due; Done and Tomorrow; tomorrow's prep and time off chained
-    in; the close check; the off-hours addendum. Something already shared is corrected with
-    a dated addendum, so nobody's copy changes silently.
+24. **`daily-wrap`.** Planned vs. actual for the day, and what changed in the plan; the
+    reserve against the unplanned work; the time line, and questions about gaps and sessions
+    whose card isn't known, each with a best guess from the session, saved only once the
+    user confirms it; the checkpoint (do the hours left, at today's pace plus waits, still
+    fit before the due date? If not, hold or move); reviews given, including ones submitted
+    by hand on GitHub, and reviews still owed; the user's own PRs, drafts included;
+    decisions, waits and track-record lines filed, a decision replacing the one it
+    overrides; card comment drafts; the ledgers; deploy steps and key dates due; Done and
+    Tomorrow; tomorrow's prep and time off chained in; the close check; the off-hours
+    addendum. Something already shared is corrected with a dated addendum, so nobody's copy
+    changes silently.
 25. **`daily-standup`.** What goes in: a line for each card worked on, saying what got done;
     other merged work; reviews given; the user's PRs that need a review, until they're
     approved; what's planned and what's blocked. A card or PR is linked when it's posted,

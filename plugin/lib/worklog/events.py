@@ -1,4 +1,4 @@
-"""What happened to a card or a follow-up: events, one to a line, and only ever added to.
+"""What happened to a card, a follow-up or a record: events, one to a line, and only ever added to.
 
 Each has a `number`, the `time` it was recorded and `on`, the day it happened, which can be
 earlier. A wrong one is taken back by an `undo` that names its number, and both stay in the
@@ -8,10 +8,13 @@ file. Each store says which fields its events have, and what each event does.
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
+
+from worklog import files
 
 FARTHEST = timedelta(days=5 * 366)  # a date further off than this is a typo
 
@@ -82,6 +85,34 @@ def row_of(event: Event) -> dict[str, Any]:
         name: value.isoformat() if isinstance(value, date) else value
         for name, value in event.about.items()
     }
+
+
+def events_by_id(
+    path: Path, problems: list[str], fields: Fields, check: Callable[[str, dict[str, Any]], None]
+) -> dict[int, list[Event]]:
+    """The events in a file that holds many things, each with its number as `id`."""
+    found: dict[int, list[Event]] = {}
+    for row in files.read_lines(path, problems, times=("time",)):
+        try:
+            number, event = row["id"], event_in(row, fields, check)
+            if type(number) is not int:
+                raise TypeError
+            found.setdefault(number, []).append(event)
+        except (EventError, KeyError, TypeError, ValueError):
+            problems.append(f"couldn't read the event at {row.get('time')} in {path}")
+    return found
+
+
+def event_in(
+    row: dict[str, Any], fields: Fields, check: Callable[[str, dict[str, Any]], None]
+) -> Event:
+    """A saved event. Raises when a field is missing or isn't what it should be."""
+    what = row["what"]
+    if type(row["number"]) is not int or what not in fields.required:
+        raise TypeError
+    about = fields.about_in(row)
+    check(what, about)
+    return Event(row["number"], row["time"], what, date.fromisoformat(row["on"]), about)
 
 
 def check_text(name: str, value: Any) -> None:
