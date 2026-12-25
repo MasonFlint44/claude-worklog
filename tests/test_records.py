@@ -257,6 +257,14 @@ def test_a_card_that_cannot_be_read_ends_nothing(root, capsys):
     add_it = ("decision", "add", "x", "--by", "Sam")
     assert "couldn't read line 1" in refused(capsys, root, *add_it, "--until", "EX-1")
     run(capsys, *add_it)
+    run(capsys, "decision", "edit", "1", "--text", "CSV for now")
+
+
+def test_a_change_that_says_it_has_no_end_is_not_asked_about_it(root, capsys):
+    decide(capsys, "--until", "2026-04-01")
+    said = run(capsys, "decision", "change", "1", "Excel", "--by", "Sam", "--until", "none")
+    assert said[0] == "1. Excel"
+    assert not any("The one before" in line for line in said)
 
 
 def test_a_decision_is_kept_while_cards_are_migrated(root, capsys):

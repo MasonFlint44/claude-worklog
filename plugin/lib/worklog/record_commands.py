@@ -93,12 +93,15 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             after = records.record(root, config, kind, number, command, on, **fields)
             if after is None:
                 return [f"{records.NAMES[kind]} {number} isn't there any more.".capitalize()]
-            return [*about(config, after), *lost_end(after, command)]
+            said = about(config, after)
+            if command == "change" and "until" not in options:
+                said += lost_end(after)
+            return said
     return None
 
 
-def lost_end(record: Record, command: str) -> list[str]:
-    if command != "change" or not record.before[-1].had_end or until(record):
+def lost_end(record: Record) -> list[str]:
+    if not record.before[-1].had_end or until(record):
         return []
     return [
         "The one before had an end and this one has none; if it should, use"

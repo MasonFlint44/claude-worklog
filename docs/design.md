@@ -319,7 +319,8 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   what went wrong is in it as plainly as what went well. Its types are a table: delivered,
   quality, helping others, initiative, feedback and misses. A line says what came of the work,
   not that the process was followed, so routine sign-offs, counts of reviews and small slips
-  that affected nobody stay out. How dates went is worked out from the cards.
+  that affected nobody stay out, unless they keep happening. How dates went is worked out
+  from the cards.
 - The 1:1 record is what was said, by date and person. A question to ask next time is a
   follow-up, and a decision made there is a decision, so each has one home.
 - Changing what one of these says corrects it, and has no date of its own. Changing a

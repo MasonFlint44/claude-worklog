@@ -111,6 +111,8 @@ FOLLOW_UPS = [
 
 # kind, record (None adds one), what happened, on which of the workdays, and the rest
 RETRY = "Set a delay in a test, and check that it waits."
+SIGN_IN = "Sign-in works again for people with long passwords."
+LATE = "The retry fix was a day late, which held up Robin's release. Retries now get a test first."
 RECORDS = [
     ("decision", None, "add", 1, {"text": "Exports are CSV only.", "by": "Sam"}),
     ("decision", None, "add", 1, {"text": "Bugs come first.", "by": "user", "until": 3}),
@@ -118,8 +120,8 @@ RECORDS = [
     ("lesson", None, "add", 1, {"text": RETRY, "happened": "A retry never waited."}),
     ("lesson", 1, "edit", 2, {"changed": "A test for the delay.", "share": ["retro"]}),
     ("lesson", None, "add", 2, {"text": "Small changes are easier to undo.", "general": True}),
-    ("track-record", None, "add", 3, {"type": "delivered", "text": "The login fix."}),
-    ("track-record", None, "add", 3, {"type": "misses", "text": "The retry fix was a day late."}),
+    ("track-record", None, "add", 3, {"type": "delivered", "text": SIGN_IN}),
+    ("track-record", None, "add", 3, {"type": "misses", "text": LATE}),
     ("one-on-one", None, "add", 2, {"who": "Robin", "lines": ["Liked the export button."]}),
 ]
 
