@@ -15,7 +15,7 @@ text = "One specific case and what came of it, such as a review that caught a bu
 
 [initiative]
 name = "Initiative"
-text = "Something the user started or took on without being asked, and what came of it: something made, a problem raised and dealt with, a gap nobody owned, or a better way of working."
+text = "Something the user started or took on without being asked, and what came of it: something made, a problem raised and dealt with, a gap filled that nobody owned, or a better way of working."
 
 [feedback]
 name = "Feedback"
