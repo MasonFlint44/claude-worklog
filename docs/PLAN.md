@@ -124,12 +124,12 @@ fixed in a PR of its own before the next one starts.
    to it saved like a card's; wait types, a table with their nudge timing; action items that
    repeat; a wait that can name its pull request, without reading GitHub; `worklog follow-ups`,
    what's due and what to do about it, with the reminder to look for an answer before nudging.
-10. **Records.** As in `design.md`, Records: `worklog decision`, `worklog lesson`, `worklog
-    track-record` and `worklog one-on-one`. Decisions, each with who made it, what it was
-    before and, optionally, when it ends; lessons, with a "general" flag, what changed
-    because of each and where it's still to be shared; the track record, of what the user's
-    work amounted to, its types a table (Shipped, Quality, Dates, Helping others,
-    Initiative, Feedback, Misses); the 1:1 record.
+10. **Decisions, lessons, the track record and 1:1s.** As in `design.md`: `worklog decision`,
+    `worklog lesson`, `worklog track-record` and `worklog one-on-one`. Decisions, each with who
+    made it, what it was before and, optionally, when it ends; lessons, with a "general"
+    flag, what changed because of each and where it's still to be shared; the track record,
+    of what the user's work amounted to, its types a table (Delivered, Quality, Helping
+    others, Initiative, Feedback, Misses); the 1:1 record.
 11. **Reference data and project notes.** People, and who to tell about date changes
     for each card or project; recurring meetings and their prep timing; channels for
     each kind of post; the board query and the cached board read (its read time, the card

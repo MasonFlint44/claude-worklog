@@ -299,10 +299,12 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   pattern, which moving it once doesn't change. Dates already missed aren't made up.
 - The sweep is over when nothing is due today or earlier.
 
-### Records
+### Decisions, lessons, the track record and 1:1s
 
 - Four lists, each numbered from 1: **decisions**, **lessons**, the **track record** and the
-  **1:1 record**. What happened to each is saved once and only added to, like a card's.
+  **1:1 record**. What happened to each is saved once and only added to, like a card's. They
+  share a folder and code called `records`, but that isn't a name anyone has to know: commands,
+  skills and docs call each list by its own.
 - A decision says who made it. When it changes, the new one takes its place under the same
   number and the old one stays below it, so there's one line that's in force and no two can
   disagree.
@@ -314,11 +316,14 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
   has changed for says so. A general one is a principle, so it needs no incident. Where a lesson
   is still to be shared, such as a retro, is kept until it has been.
 - The track record is one line for each thing the user's work amounted to, with a link, and
-  what went wrong is in it as plainly as what went well. Its types are a table.
+  what went wrong is in it as plainly as what went well. Its types are a table: delivered,
+  quality, helping others, initiative, feedback and misses. A line says what came of the work,
+  not that the process was followed, so routine sign-offs, counts of reviews and small slips
+  that affected nobody stay out. How dates went is worked out from the cards.
 - The 1:1 record is what was said, by date and person. A question to ask next time is a
   follow-up, and a decision made there is a decision, so each has one home.
-- Changing what a record says corrects it, and has no date of its own. Changing a decision is
-  something that happened, so it does.
+- Changing what one of these says corrects it, and has no date of its own. Changing a
+  decision is something that happened, so it does.
 
 ### Pull requests
 
