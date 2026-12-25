@@ -137,7 +137,7 @@ def test_what_happened_earlier_can_be_recorded_later(root):
             "2026-03-09 is before that due date was set, on 2026-03-10",
         ),
         ([ADDED, ("close", 10), ("start", 10)], "if this came before that, undo it"),
-        ([ADDED, ("edit", 10)], "needs a title or a kind"),
+        ([ADDED, ("edit", 10)], "needs a title, a kind or a project"),
         ([ADDED, ("plan", 10, {"why": "x"})], "`plan` needs a start"),
         ([ADDED, ("start", 10, {"title": "x"})], "`start` has no title"),
         ([ADDED, ("start", 21)], "2026-03-21 hasn't come yet"),

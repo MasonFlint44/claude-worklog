@@ -55,6 +55,7 @@ class Time(str):
 
 TYPES = {"bool": bool, "int": int, "number": float, "text": str, "list": list, "time": Time}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+MOST_WAIT = 250  # working days before a nudge, about a year
 USER_ONLY = {"addons"}  # an add-on can't bring in others
 
 # Each table's fields, the ones a new row must have first. Every row also has `on` and
@@ -70,6 +71,11 @@ REQUIRED = {
     "calendar": {"kind": str, "start_date": date},
     "wait-types": {"name": str, "text": str},
     "track-record": {"name": str, "text": str},
+    "people": {"name": str, "text": str},
+    "projects": {"name": str},
+    "posts": {"name": str, "text": str},
+    "channels": {"name": str},
+    "meetings": {"name": str},
 }
 OPTIONAL = {
     "standards": {"skills": list, "statuses": list},
@@ -82,9 +88,35 @@ OPTIONAL = {
     "calendar": {"end_date": date, "start_time": Time, "end_time": Time},
     "wait-types": {"first_nudge": int, "later_nudges": int, "how": str},
     "track-record": {},
+    "people": {"updates": str},
+    "projects": {"text": str, "tell": list},
+    "posts": {},
+    "channels": {"text": str, "posts": list, "projects": list},
+    "meetings": {
+        "text": str,
+        "people": list,
+        "project": str,
+        "prep": str,
+        "prep_minutes": int,
+        "prep_days": int,
+    },
+}
+# The fields that name rows of another table, and that table. More than one can, as a list.
+NAMES_ROWS = {
+    ("projects", "tell"): "people",
+    ("channels", "posts"): "posts",
+    ("channels", "projects"): "projects",
+    ("meetings", "people"): "people",
+    ("meetings", "project"): "projects",
+}
+# The least and most a number can be. The waits' are working days before a nudge.
+RANGES = {
+    ("wait-types", "first_nudge"): (1, MOST_WAIT),
+    ("wait-types", "later_nudges"): (1, MOST_WAIT),
+    ("meetings", "prep_minutes"): (1, 480),
+    ("meetings", "prep_days"): (0, 20),
 }
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-MOST_WAIT = 250  # working days before a nudge, about a year
 ROW_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 FIELD = re.compile(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}")  # in a standard's text: {{kept}} or {filled}
 
@@ -223,6 +255,8 @@ def load(found: dict[str, Path] | None = None) -> Config:
         for owner, folder in [("default", defaults), *config.layers]:
             change_table(config, owner, folder, table)
     check_standards(config, skills)
+    check_names_rows(config)
+    check_card_link(config)
     check_day_starts(config)
     config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
     return config
@@ -353,8 +387,8 @@ def change_rows(config: Config, owner: str, path: Path, table: str, rows: dict[s
                 config.problems.append(f"{where} has no field called {name}")
             elif not fits(value, kinds[name]):
                 config.problems.append(f"{where}: {name} has to be {named(kinds[name])}")
-            elif table == "wait-types" and kinds[name] is int and not 1 <= value <= MOST_WAIT:
-                config.problems.append(f"{where}: {name} has to be from 1 to {MOST_WAIT}")
+            elif (limits := RANGES.get((table, name))) and not limits[0] <= value <= limits[1]:
+                config.problems.append(f"{where}: {name} has to be from {limits[0]} to {limits[1]}")
             else:
                 good[name] = value
         if not old and not good.keys() >= REQUIRED[table].keys():
@@ -433,6 +467,30 @@ def check_standards(config: Config, skills: set[str]) -> None:
             config.unknown(f"{where('statuses')} names a status that isn't there: {status}")
         if row["on"] and config.lacks_status(row) and not unknown:
             config.problems.append(f"{where('statuses')} has no status that's on")
+
+
+def check_names_rows(config: Config) -> None:
+    """That each row a field names is there, and on: someone who has left can't be told."""
+    for (table, name), other in NAMES_ROWS.items():
+        there = config.rows(other)
+        for row_id, row in config.rows(table).items():
+            named = row.get(name, [])
+            for wanted in [named] if isinstance(named, str) else named:
+                if wanted not in there:
+                    where = f"{config.sources[table, row_id, name]}: {row_id}"
+                    off = "is off" if wanted in config.tables[other] else "isn't there"
+                    config.unknown(f"{where} names {wanted}, which {off} in the {other} table")
+    for person in config.settings["tell"].value:
+        if person not in config.rows("people"):
+            off = "is off" if person in config.tables["people"] else "isn't there"
+            config.unknown(f"settings.toml: tell names {person}, which {off} in the people table")
+
+
+def check_card_link(config: Config) -> None:
+    link = config.settings["card_link"]
+    if link.value and "{card}" not in link.value:
+        config.problems.append("settings.toml: card_link needs {card} where the card's id goes")
+        link.value, link.owner = link.default, "default"
 
 
 def wrong_day(config: Config, table: str, row: Row) -> str:

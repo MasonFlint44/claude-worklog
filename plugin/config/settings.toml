@@ -37,3 +37,23 @@ description = "What an estimate is multiplied by for its due date, until enough 
 type = "int"
 default = 10
 description = "How often, at most, changes are committed in the background, in minutes."
+
+[tell]
+type = "list"
+default = []
+description = "Who hears when a card's date moves, by their ids in the people table. A card's project can name others."
+
+[board]
+type = "text"
+default = ""
+description = "Where the board is, such as the tool, its address and what connects to it."
+
+[board_query]
+type = "text"
+default = ""
+description = "What to ask the board for the user's open cards."
+
+[card_link]
+type = "text"
+default = ""
+description = "A card's address on the board, with {card} where its id goes."

@@ -1,7 +1,7 @@
 {
   "name": "worklog",
   "displayName": "worklog",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "A work log that keeps itself: records your Claude Code sessions, plans and wraps your day, and tracks cards, dates, follow-ups and time in a private data folder. Under construction.",
   "author": { "name": "Mason Flint" },
   "license": "MIT",

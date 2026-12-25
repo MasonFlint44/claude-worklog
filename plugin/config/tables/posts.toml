@@ -1,0 +1,33 @@
+# Kinds of post. The channels table says which channel takes each.
+
+[standup]
+name = "Standup"
+text = "What got done, what's next and what's blocked."
+
+[review]
+name = "Review request"
+text = "Asking for a pull request to be reviewed."
+
+[blocked]
+name = "Blocked card"
+text = "Something is in the way of a card, and who or what can clear it."
+
+[testing]
+name = "Ready to test"
+text = "Something can be tried by the people it's for, with where and until when."
+
+[known-issue]
+name = "Known issue"
+text = "Something is wrong, who it affects and what's being done."
+
+[deploy-notice]
+name = "Deploy notice"
+text = "What is about to go to production, and when."
+
+[deploy-outcome]
+name = "Deploy outcome"
+text = "How it went, once it has been checked."
+
+[time-off]
+name = "Time off"
+text = "When the user is away, and who to ask meanwhile."

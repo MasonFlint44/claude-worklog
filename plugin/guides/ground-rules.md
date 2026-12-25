@@ -19,7 +19,7 @@ first rule.
   until the user agrees to it. Never post a draft with either mark still in it.
 - **Read live values where they live.** A card's status or due date comes from the board
   when you use it, not from memory or an earlier note. If the board can't be read, say so
-  and give the last saved value with the time it was read.
+  and give the last saved value with the time it was read (`worklog board show CARD`).
 - **Couldn't check isn't clean.** When a check fails or can't run, say what wasn't checked
   and why; never report it as nothing found. If another source could answer, offer it
   rather than switching to it, unless the skill names it as the fallback.

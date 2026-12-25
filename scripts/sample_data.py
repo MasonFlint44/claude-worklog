@@ -19,7 +19,18 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin" / "lib"))
 
-from worklog import cards, clock, config, data, entries, follow_ups, plans, records
+from worklog import (
+    board,
+    cards,
+    clock,
+    config,
+    data,
+    entries,
+    follow_ups,
+    plans,
+    records,
+    reference,
+)
 
 DAY_STARTS = "04:00"
 DAYS = 5  # workdays before today, today included
@@ -66,6 +77,55 @@ start_date = {2}
 end_date = {3}
 """
 
+# Who the user works with, on what, and where it's talked about
+TABLES = {
+    "people": """[robin]
+name = "Robin"
+text = "Runs the export project."
+updates = "A direct message."
+
+[sam]
+name = "Sam"
+text = "Decides what the app does next."
+""",
+    "projects": """[export]
+name = "Export"
+text = "Getting data out as files."
+tell = ["robin"]
+""",
+    "channels": """[team]
+name = "#team"
+text = "The whole team."
+posts = ["standup", "review", "time-off"]
+
+[export-team]
+name = "#export-team"
+posts = ["blocked", "testing", "known-issue"]
+projects = ["export"]
+""",
+    "meetings": """[team-sync]
+name = "Team sync"
+text = "What everyone is on."
+
+[export-sync]
+name = "Export weekly sync"
+people = ["robin", "sam"]
+project = "export"
+prep = "What moved since the last one, and anything new to show."
+prep_minutes = 10
+""",
+}
+SETTINGS = """tell = ["sam"]
+board = "The team's board, at board.example.com."
+board_query = "Cards assigned to the user that aren't done."
+card_link = "https://board.example.com/{card}"
+"""
+# The board as read on the last morning. Its "Waiting" is a status the workflow doesn't have.
+BOARD = [
+    {"card": "EX-12", "title": "Retry logic", "status": "In Progress", "due": 4},
+    {"card": "EX-15", "title": "Export button", "status": "Waiting", "due": 4},
+]
+
 # time, session, folder, kind and the rest
 LOG = [
     ("08:50", MORNING, APP, "typed", {}),
@@ -85,7 +145,7 @@ CARDS = [
     ("EX-12", "start", 0, {}),
     ("EX-12", "estimate", 0, {"hours": 8, "draft": [5, 7, 10]}),
     ("EX-12", "due", 0, {"date": 3}),
-    ("EX-15", "add", 0, {"title": "Export button", "kind": "feature"}),
+    ("EX-15", "add", 0, {"title": "Export button", "kind": "feature", "project": "export"}),
     ("EX-15", "start", 0, {}),
     ("EX-15", "due", 0, {"date": 4}),
     ("EX-12", "due", 1, {"date": 4, "why": "The retry delay needs its own fix.", "agreed": True}),
@@ -141,6 +201,9 @@ def make(root: Path, today: date) -> None:
     (root / "tables" / "weekdays.toml").write_text(WEEK)
     ahead = [today + timedelta(days=count) for count in (7, 8, 14, 16)]
     (root / "tables" / "calendar.toml").write_text(CALENDAR.format(*ahead))
+    for table, text in TABLES.items():
+        (root / "tables" / f"{table}.toml").write_text(text)
+    (root / "settings.toml").write_text(SETTINGS)
     days = workdays(today, DAYS)
     for number, day in enumerate(days):
 
@@ -174,6 +237,12 @@ def make(root: Path, today: date) -> None:
         about = {name: days[value] if name == "until" else value for name, value in about.items()}
         now = clock.at(days[on], "16:50", DAY_STARTS)
         records.record(root, settings, kind, number, what, days[on], now, **about)
+    rows = [{**row, "due": days[row["due"]].isoformat()} for row in BOARD]
+    board.save(root, rows, clock.at(days[-1], "08:50", DAY_STARTS))
+    board.change(root, "EX-12", {"status": "Review"}, clock.at(days[-1], "11:55", DAY_STARTS))
+    notes, _ = reference.start_notes(root, "export", "Export")
+    text = notes.read_text().replace("## What it is\n", "## What it is\n\nFiles from a list.\n")
+    notes.write_text(text)
 
 
 if __name__ == "__main__":

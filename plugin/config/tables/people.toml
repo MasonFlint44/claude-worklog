@@ -1,0 +1,7 @@
+# The people the user works with. `text` is what they cover, and `updates` how they like to
+# hear things. There are none until the user or an add-on adds them:
+#
+#     [robin]
+#     name = "Robin Reyes"
+#     text = "Runs the export project."
+#     updates = "A direct message, never the channel."

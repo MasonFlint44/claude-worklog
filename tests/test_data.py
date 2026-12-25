@@ -12,7 +12,20 @@ from pathlib import Path
 import pytest
 
 import sample_data
-from worklog import cards, cli, config, data, entries, files, follow_ups, guide, plans, records
+from worklog import (
+    board,
+    cards,
+    cli,
+    config,
+    data,
+    entries,
+    files,
+    follow_ups,
+    guide,
+    plans,
+    records,
+    reference,
+)
 
 LIB = Path(data.__file__).resolve().parents[1]
 DAY = date(2026, 3, 10)
@@ -332,7 +345,11 @@ def test_the_sample_is_the_same_every_time_and_reads_cleanly(tmp_path, monkeypat
     ]
     kept = {kind: records.read_all(tmp_path / "one", kind, problems) for kind in records.FILES}
     assert [len(found) for found in kept.values()] == [2, 2, 2, 1]
+    known = board.read(tmp_path / "one", problems)
+    assert [card.about["status"] for card in known.cards.values()] == ["Review", "Waiting"]
+    assert reference.with_notes(tmp_path / "one", problems) == ["export"]
     assert problems == []
     monkeypatch.setenv("WORKLOG_HOME", str(tmp_path / "one"))
+    assert config.load().problems == []
     assert cli.main(["plan", "2026-03-11"]) == 0
     assert "dropped 12:35" in capsys.readouterr().out
