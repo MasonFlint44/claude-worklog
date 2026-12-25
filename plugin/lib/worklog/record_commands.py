@@ -101,7 +101,7 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
 
 
 def lost_end(record: Record) -> list[str]:
-    if not record.before[-1].had_end or until(record):
+    if not record.before[-1].had_end:
         return []
     return [
         "The one before had an end and this one has none; if it should, use"
