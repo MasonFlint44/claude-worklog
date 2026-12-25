@@ -5,19 +5,22 @@
                          {"time": …, "what": "card", "card": "EX-1", "status": "Done"}
 
 A new read replaces the file: the board has its own history. A `card` line is one card that
-was changed or read again since. A field that wasn't read isn't there, and a due date of null
-is a card without one.
+was changed or read again since. A field that wasn't read, or was
+empty, isn't there, and a due date of null is a card without one. Each field keeps the time
+it was read, since a card whose status just changed can still have an old due date.
 """
 
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from worklog import clock, data, files
+from worklog.arguments import one_line
 from worklog.events import EventError, check_text
 
 FIELDS = ("title", "status", "due")
@@ -26,12 +29,12 @@ EXAMPLE = '[{"card": "EX-1", "title": "Export", "status": "Review", "due": "2027
 
 @dataclass
 class OnBoard:
-    """A card as the board last had it. `changed` is None while that's from the read."""
+    """A card as the board last had it, and when each field was read."""
 
     id: str
     about: dict[str, Any] = field(default_factory=dict)
-    time: datetime | None = None
-    changed: bool = False
+    times: dict[str, datetime] = field(default_factory=dict)
+    changed: dict[str, datetime] = field(default_factory=dict)  # the ones since the whole read
 
 
 @dataclass
@@ -70,7 +73,9 @@ def put(board: Board, row: dict[str, Any], time: datetime, changed: bool) -> Non
     check(row["card"], about)
     card = board.cards.setdefault(row["card"].casefold(), OnBoard(row["card"]))
     card.about |= about
-    card.time, card.changed = time, changed
+    card.times |= dict.fromkeys(about, time)
+    if changed:
+        card.changed |= dict.fromkeys(about, time)
 
 
 def check(card_id: Any, about: dict[str, Any]) -> None:
@@ -78,6 +83,8 @@ def check(card_id: Any, about: dict[str, Any]) -> None:
     check_text("a card's id", card_id)
     for name, value in about.items():
         if name != "due":
+            if not isinstance(value, str):
+                raise EventError(f"the {name} of {card_id} has to be text, not {value!r}")
             check_text(f"the {name} of {card_id}", value)
         elif value is not None:
             try:
@@ -102,11 +109,29 @@ def rows_in(text: str) -> list[dict[str, Any]]:
             raise EventError(f"each card needs its id as `card`, such as {EXAMPLE}")
         if unknown := sorted(row.keys() - {"card", *FIELDS}):
             raise EventError(f"a card has {', '.join(FIELDS)}, not {', '.join(unknown)}")
+        clean(row)
         check(row["card"], {name: row[name] for name in FIELDS if name in row})
         if row["card"].casefold() in seen:
             raise EventError(f"{row['card']} is in it twice")
         seen.add(row["card"].casefold())
     return rows
+
+
+def clean(row: dict[str, Any]) -> None:
+    """Keep what a board has as it can be kept: on one line, without what can't be shown. A
+    title or status that's empty is left out."""
+    if type(row["card"]) is int:
+        row["card"] = str(row["card"])
+    for name in ("card", "title", "status"):
+        if isinstance(row.get(name), str):
+            row[name] = shown(row[name])
+        if name != "card" and name in row and row[name] in (None, ""):
+            del row[name]
+
+
+def shown(text: str) -> str:
+    line = one_line(text).encode("utf-8", "replace").decode()
+    return "".join(c for c in line if unicodedata.category(c) != "Cc")
 
 
 def save(root: Path, rows: list[dict[str, Any]], now: datetime | None = None) -> None:
@@ -120,6 +145,8 @@ def save(root: Path, rows: list[dict[str, Any]], now: datetime | None = None) ->
 
 def change(root: Path, card_id: str, about: dict[str, Any], now: datetime | None = None) -> None:
     """Keep what one card says now."""
+    card_id = shown(card_id)
+    about = {name: shown(value) if name != "due" else value for name, value in about.items()}
     check(card_id, about)
     with data.locked(root):
         problems: list[str] = []

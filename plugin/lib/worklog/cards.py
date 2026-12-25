@@ -199,6 +199,9 @@ def record(
     new date was agreed."""
     now = now or clock.now()
     check(what, about)
+    # Only asked now: a saved one can be all about a field that a later version added.
+    if what == "edit" and not about.keys() - {"why"}:
+        raise CardError("`edit` needs a title, a kind or a project")
     dates = [on, *(value for value in about.values() if isinstance(value, date))]
     dates += [day for day, _ in about.get("steps", [])]
     check_dates(now.date(), dates, (on, about.get("told")))
@@ -290,8 +293,6 @@ def add(card: Card, event: Event) -> None:
 
 
 def edit(card: Card, event: Event) -> None:
-    if not event.about.keys() & {"title", "kind", "project"}:
-        raise CardError("`edit` needs a title, a kind or a project")
     card.title = event.about.get("title", card.title)
     card.kind = event.about.get("kind", card.kind)
     card.project = event.about.get("project", card.project) or ""

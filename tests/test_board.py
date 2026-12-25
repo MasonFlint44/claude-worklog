@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from worklog import board, cli, clock, data
+from worklog import board, cli, clock, data, files
 
 CARDS = [
     {"card": "EX-1", "title": "Export", "status": "in progress", "due": "2026-03-27"},
@@ -73,9 +73,8 @@ def test_a_card_that_changed_since(root, monkeypatch, capsys):
     now_is(monkeypatch, "2026-03-21T09:30")
     assert run(capsys, "card", "ex-1", "--status", "Review") == [
         "EX-1: Export",
-        "- Status: Review",
-        "- Due: Fri 2026-03-27",
-        "- As of Sat 2026-03-21 09:30.",
+        "- Status: Review, as of Sat 2026-03-21 09:30",
+        "- Due: Fri 2026-03-27, as of Fri 2026-03-20 10:00 (1 day ago)",
     ]
     run(capsys, "card", "EX-9", "--title", "New", "--due", "none")
     said = run(capsys)
@@ -83,9 +82,11 @@ def test_a_card_that_changed_since(root, monkeypatch, capsys):
         "The board as read Fri 2026-03-20 10:00 (1 day ago), with 2 cards changed or read again"
         " since:"
     )
-    assert said[3] == "| EX-1 | Export | Review | Fri 2026-03-27 | Sat 2026-03-21 09:30 |"
+    assert said[3] == "| EX-1 | Export | Review | Fri 2026-03-27 | status Sat 2026-03-21 09:30 |"
     assert said[4] == "| EX-2 | Import | Waiting | none |  |"
-    assert said[6] == "| EX-9 | New |  | none | Sat 2026-03-21 09:30 |"
+    assert said[6] == (
+        "| EX-9 | New |  | none | title Sat 2026-03-21 09:30, due Sat 2026-03-21 09:30 |"
+    )
 
 
 def test_a_new_read_takes_the_place_of_the_last(root, monkeypatch, capsys):
@@ -107,10 +108,9 @@ def test_one_card(root, monkeypatch, capsys):
     now_is(monkeypatch, "2026-03-22T10:00")
     assert run(capsys, "show", "ex-3") == [
         "EX-3",
-        "- Status: not read",
-        "- Due: not read",
+        "- Status: not known",
+        "- Due: not known",
         "- https://example.com/EX-3",
-        "- As of Fri 2026-03-20 10:00 (2 days ago).",
         AGAIN,
     ]
     assert NO_STATUS in run(capsys, "show", "EX-2")
@@ -135,13 +135,13 @@ def test_before_the_first_read(root, capsys):
         ("{}", "have to be a list"),
         ('["EX-1"]', "have to be a list"),
         ('[{"title": "x"}]', "each card needs its id"),
-        ('[{"card": 1}]', "a card's id can't be empty"),
+        ('[{"card": " "}]', "a card's id can't be empty"),
+        ('[{"card": true}]', "a card's id can't be empty"),
+        ('[{"card": "EX-1", "status": {"name": "Done"}}]', "the status of EX-1 has to be text"),
         ('[{"card": "EX-1", "state": "x"}]', "a card has title, status, due, not state"),
         ('[{"card": "EX-1"}, {"card": "ex-1"}]', "ex-1 is in it twice"),
         ('[{"card": "EX-1", "due": "Friday"}]', "due date of EX-1 has to be like 2027-01-31"),
         ('[{"card": "EX-1", "due": 5}]', "due date of EX-1 has to be like 2027-01-31"),
-        ('[{"card": "EX-1", "status": ""}]', "the status of EX-1 can't be empty"),
-        ('[{"card": "EX-1", "title": "a\\nb"}]', "the title of EX-1 has to be one line"),
     ],
 )
 def test_a_read_with_a_mistake_leaves_the_last_one(root, monkeypatch, capsys, text, problem):
@@ -150,6 +150,32 @@ def test_a_read_with_a_mistake_leaves_the_last_one(root, monkeypatch, capsys, te
     monkeypatch.setattr("sys.stdin", io.StringIO(text))
     assert problem in refused(capsys, "save")
     assert (root / "board" / "board.jsonl").read_bytes() == before
+
+
+def test_what_a_board_has_is_kept(root, monkeypatch, capsys):
+    """One odd card doesn't cost the rest of the read."""
+    odd = [
+        {"card": 12, "title": " a\tb\nc\x07 | \ud800", "status": None, "due": None},
+        {"card": "EX-2 ", "title": None, "status": " "},
+    ]
+    assert save(monkeypatch, capsys, odd) == ["Saved 2 cards."]
+    said = run(capsys)
+    assert said[3:5] == ["| 12 | a b c \\| ? |  | none |", "| EX-2 |  |  |  |"]
+    run(capsys, "card", " ex-2", "--status", "In  Progress")
+    assert run(capsys)[4].startswith("| EX-2 |  | In Progress |  | status ")
+
+
+def test_no_other_session_can_change_it_during_a_save(root, monkeypatch, capsys):
+    write = files.write
+
+    def locked_write(path, text):
+        with pytest.raises(data.LockedError), data.locked(root, wait=0):
+            pass
+        write(path, text)
+
+    monkeypatch.setattr(files, "write", locked_write)
+    save(monkeypatch, capsys)
+    assert (root / "board" / "board.jsonl").exists()
 
 
 def test_a_change_that_cannot_be(root, monkeypatch, capsys):

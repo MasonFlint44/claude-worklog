@@ -10,8 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from worklog import data, days, files
-from worklog.arguments import one_line
-from worklog.config import Config, Row
+from worklog.config import Config, Row, title_key
 
 NOTES = """# {name}
 
@@ -32,13 +31,12 @@ person each have a place of their own in worklog, so they don't go here. -->
 """
 
 
-def to_tell(config: Config, project: str) -> list[Row]:
-    """Who hears when the date of a card in that project moves."""
+def to_tell(config: Config, project: str) -> dict[str, Row | None]:
+    """Who hears when the date of a card in that project moves, by id: None for someone who
+    isn't in the people table, or is off, so nobody is left out without a word."""
     people = config.rows("people")
     named = config.rows("projects").get(project, {}).get("tell")
-    if not named:
-        named = config.settings["tell"].value
-    return [people[person] for person in dict.fromkeys(named) if person in people]
+    return {person: people.get(person) for person in named or config.settings["tell"].value}
 
 
 def takes(channel: Row, post: str, project: str = "") -> bool:
@@ -48,22 +46,22 @@ def takes(channel: Row, post: str, project: str = "") -> bool:
 
 
 def for_project(channel: Row, project: str) -> bool:
-    return "projects" not in channel or project in channel["projects"]
+    return not channel.get("projects") or project in channel["projects"]
 
 
 def meeting(config: Config, title: str) -> Row | None:
     """The meeting with that title, however it's spaced or capitalized."""
-    wanted = one_line(title).casefold()
+    wanted = title_key(title)
     for row in config.rows("meetings").values():
-        if one_line(row["name"]).casefold() == wanted:
+        if title_key(row["name"]) == wanted:
             return row
     return None
 
 
-def prep_day(config: Config, row: Row, on: date) -> date:
-    """The day its prep is due, for the one on that date."""
+def before_meeting(config: Config, row: Row, on: date) -> list[days.Day]:
+    """The days back to the one its prep is due, which is the last, for the one on that date."""
     before = row.get("prep_days", 1)
-    return days.add(config, on, -before)[-1].date if before else on
+    return days.add(config, on, -before) if before else [days.step(config, on, 0)]
 
 
 def notes(root: Path, project: str) -> Path:

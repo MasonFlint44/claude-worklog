@@ -8,7 +8,7 @@ from typing import Any
 from worklog import cards, data, display, reference
 from worklog.arguments import one_line, parse
 from worklog.config import Config, Row
-from worklog.dates import a_date, shown
+from worklog.dates import a_date, holidays, shown
 from worklog.events import EventError
 
 COMMANDS = {"project", "channels", "meetings"}
@@ -22,15 +22,15 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
         return None
     match parsed:
         case ["project", "list"], options if not options:
-            return projects(root, config, problems)
+            return [*projects(root, config, problems), *off(config)]
         case ["project", "show", project], options if not options:
-            return about(root, config, a_project(config, project), problems)
+            return [*about(root, config, a_project(config, project), problems), *off(config)]
         case ["project", "notes", project], options if not options:
             name = config.rows("projects")[a_project(config, project)]["name"]
             path, new = reference.start_notes(root, project, name)
             return [str(path), *["They're new, with only headings so far."] * new]
         case ["channels"], options if not options:
-            return channels(config)
+            return [*channels(config), *off(config)]
         case ["channels", post], options if options.keys() <= {"project"} or options.keys() <= {
             "card"
         }:
@@ -38,12 +38,20 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
                 project = project_of(root, options["card"], problems)
             else:
                 project = a_project(config, options["project"]) if options else ""
-            return takers(config, a_post(config, post), project)
+            return [*takers(config, a_post(config, post), project), *off(config)]
         case ["meetings"], options if not options:
-            return meetings(config)
+            return [*meetings(config), *off(config)]
         case ["meetings", title], options if options.keys() == {"on"}:
-            return meeting(config, title, options)
+            return [*meeting(config, title, options), *off(config)]
     return None
+
+
+def off(config: Config) -> list[str]:
+    """What the tables may be missing."""
+    if not config.missing_addons:
+        return []
+    names = ", ".join(name for name, folder in config.addons.items() if not folder)
+    return [f"This leaves out anything from add-ons that aren't on here: {names or 'unknown'}."]
 
 
 def a_project(config: Config, project: str) -> str:
@@ -83,7 +91,8 @@ def projects(root: Path, config: Config, problems: list[str]) -> list[str]:
     there = config.rows("projects")
     rows = [["Project", "Name", "About", "Told of moved dates", "Notes"]]
     for project, row in there.items():
-        told = ", ".join(person["name"] for person in reference.to_tell(config, project))
+        people = reference.to_tell(config, project)
+        told = ", ".join(row["name"] if row else person for person, row in people.items())
         notes = "yes" if project in noted else "no"
         rows.append([project, row["name"], row.get("text", ""), told, notes])
     lines = display.table(rows) if there else ["There are no projects in the projects table yet."]
@@ -96,6 +105,7 @@ def about(root: Path, config: Config, project: str, problems: list[str]) -> list
     row = config.rows("projects")[project]
     lines = [f"{row['name']}" + (f": {row['text']}" if "text" in row else "")]
     lines += told(config, project) or ["- Nobody is named to hear when a card's date moves."]
+    noted = project in reference.with_notes(root, problems)
     for channel in config.rows("channels").values():
         if channel.get("projects") and reference.for_project(channel, project):
             lines.append(f"- {channel_line(config, channel)}")
@@ -107,27 +117,44 @@ def about(root: Path, config: Config, project: str, problems: list[str]) -> list
     open_cards = [card for card in found if card.project == project and not card.closed]
     for card in sorted(open_cards, key=lambda card: card.id):
         lines.append(f"- {card.id}: {card.title} ({card.state})")
-    path = reference.notes(root, project)
-    lines.append(f"- Notes: {path}" if path.exists() else "- It has no notes yet.")
+    lines.append(
+        f"- Notes: {reference.notes(root, project)}" if noted else "- It has no notes yet."
+    )
     return lines
 
 
 def told(config: Config, project: str) -> list[str]:
-    """Who hears that a date moved, and how they like to."""
-    return [
-        f"- Tell {person['name']} when a date moves."
-        + (f" Updates: {person['updates']}" if person.get("updates") else "")
-        for person in reference.to_tell(config, project)
-    ]
+    """Who hears that a date moved, and how they like to. It says when that isn't known."""
+    if project and project not in config.rows("projects"):
+        return [
+            f"- Who hears when a date moves isn't known: {project} isn't in the projects table."
+        ]
+    lines = []
+    for person, row in reference.to_tell(config, project).items():
+        line = f"- Tell {row['name'] if row else person} when a date moves."
+        if row is None:
+            line += " They aren't in the people table, or are off: ask the user."
+        elif row.get("updates"):
+            line += f" Updates: {row['updates']}"
+        lines.append(line)
+    if not lines and config.missing_addons:
+        lines.append("- Who hears when a date moves may be set by an add-on that isn't on here.")
+    return lines
 
 
 # ---- channels ----
 
 
 def channel_line(config: Config, channel: Row) -> str:
-    posts = names(config, "posts", channel.get("posts", []))
+    posts = kinds(config, channel)
     line = channel["name"] + (f" takes: {posts}." if posts else ".")
     return line + (f" {channel['text']}" if channel.get("text") else "")
+
+
+def kinds(config: Config, channel: Row) -> str:
+    """The kinds of post it takes, without the ones that are off."""
+    off = {post for post, row in config.tables["posts"].items() if not row["on"]}
+    return names(config, "posts", [post for post in channel.get("posts", []) if post not in off])
 
 
 def channels(config: Config) -> list[str]:
@@ -136,10 +163,8 @@ def channels(config: Config) -> list[str]:
         return ["There are no channels in the channels table yet."]
     rows = [["Channel", "What it's for", "Posts", "Projects"]]
     for channel in there.values():
-        of = (
-            names(config, "projects", channel["projects"]) if "projects" in channel else "every one"
-        )
-        posts = names(config, "posts", channel.get("posts", []))
+        of = names(config, "projects", channel.get("projects", [])) or "every one"
+        posts = kinds(config, channel)
         rows.append([channel["name"], channel.get("text", ""), posts, of])
     return display.table(rows)
 
@@ -195,8 +220,9 @@ def meeting(config: Config, title: str, options: dict[str, Any]) -> list[str]:
         lines.append(f"- Project: {names(config, 'projects', [row['project']])}")
     if "prep" not in row:
         return [*lines, "- It needs no prep."]
-    due = reference.prep_day(config, row, on)
-    return [*lines, f"- Prep, due {shown(due)}: {prep(row)}"]
+    passed = reference.before_meeting(config, row, on)
+    lines.append(f"- Prep, due {shown(passed[-1].date)}: {prep(row)}")
+    return [*lines, *holidays(config, passed)]
 
 
 def prep(row: Row) -> str:

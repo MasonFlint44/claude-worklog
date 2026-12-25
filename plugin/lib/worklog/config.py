@@ -129,6 +129,7 @@ class Setting:
     type: str
     description: str
     before: str = ""  # for a time: it has to be earlier than this
+    has: str = ""  # for text: it has to have this in it, unless it's empty
     owner: str = "default"
     default: Any = field(init=False)
 
@@ -138,9 +139,16 @@ class Setting:
     def problem(self, value: Any) -> str:
         """What the value has to be, when it isn't."""
         kind = TYPES[self.type]
-        if fits(value, kind) and (not self.before or value < self.before):
+        if not fits(value, kind):
+            wrong = True
+        elif self.has:
+            wrong = value != "" and self.has not in value
+        else:
+            wrong = bool(self.before) and value >= self.before
+        if not wrong:
             return ""
-        return named(kind) + (f", before {self.before}" if self.before else "")
+        needs = f", before {self.before}" if self.before else ""
+        return named(kind) + needs + (f" with {self.has} in it" if self.has else "")
 
 
 @dataclass
@@ -256,7 +264,7 @@ def load(found: dict[str, Path] | None = None) -> Config:
             change_table(config, owner, folder, table)
     check_standards(config, skills)
     check_names_rows(config)
-    check_card_link(config)
+    check_titles(config)
     check_day_starts(config)
     config.problems = list(dict.fromkeys(config.problems))  # one unreadable folder, said once
     return config
@@ -266,7 +274,11 @@ def default_settings(problems: list[str]) -> dict[str, Setting]:
     found = parse(paths.PLUGIN_ROOT / "config" / "settings.toml", problems)
     return {
         name: Setting(
-            about["default"], about["type"], about["description"], about.get("before", "")
+            about["default"],
+            about["type"],
+            about["description"],
+            about.get("before", ""),
+            about.get("has", ""),
         )
         for name, about in found.items()
     }
@@ -470,9 +482,10 @@ def check_standards(config: Config, skills: set[str]) -> None:
 
 
 def check_names_rows(config: Config) -> None:
-    """That each row a field names is there, and on: someone who has left can't be told."""
+    """That each row a field names is there. One that's off is meant to be, except a person:
+    they can't be told anything."""
     for (table, name), other in NAMES_ROWS.items():
-        there = config.rows(other)
+        there = config.rows(other) if other == "people" else config.tables[other]
         for row_id, row in config.rows(table).items():
             named = row.get(name, [])
             for wanted in [named] if isinstance(named, str) else named:
@@ -480,17 +493,28 @@ def check_names_rows(config: Config) -> None:
                     where = f"{config.sources[table, row_id, name]}: {row_id}"
                     off = "is off" if wanted in config.tables[other] else "isn't there"
                     config.unknown(f"{where} names {wanted}, which {off} in the {other} table")
-    for person in config.settings["tell"].value:
+    tell = config.settings["tell"]
+    for person in tell.value:
         if person not in config.rows("people"):
             off = "is off" if person in config.tables["people"] else "isn't there"
-            config.unknown(f"settings.toml: tell names {person}, which {off} in the people table")
+            config.unknown(
+                f"the `tell` setting ({tell.owner}) names {person}, which {off} in the people table"
+            )
 
 
-def check_card_link(config: Config) -> None:
-    link = config.settings["card_link"]
-    if link.value and "{card}" not in link.value:
-        config.problems.append("settings.toml: card_link needs {card} where the card's id goes")
-        link.value, link.owner = link.default, "default"
+def check_titles(config: Config) -> None:
+    """That no two meetings have one title, which is how they're found."""
+    first: dict[str, str] = {}
+    for row_id, row in config.rows("meetings").items():
+        same = first.setdefault(title_key(row["name"]), row_id)
+        if same != row_id:
+            where = f"{config.sources['meetings', row_id, 'name']}: {row_id}"
+            config.problems.append(f"{where} has the same name as {same}, which is used")
+
+
+def title_key(title: str) -> str:
+    """A title however it's spaced or capitalized."""
+    return " ".join(title.split()).casefold()
 
 
 def wrong_day(config: Config, table: str, row: Row) -> str:

@@ -340,6 +340,8 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - **Where a post goes:** the kinds of post are a table. A channel takes the kinds it lists, for
   the projects it lists, or for every project. When no channel takes one, worklog says to ask
   rather than guess.
+- Whoever a row names but can't be found is said, never left out, and so is an add-on that's
+  off here, whose rows may be missing.
 - **Meetings:** the calendar says when a meeting is. The table says what it needs: what to
   prepare, how long that takes, and how many working days before. It's matched by its title.
 - **Project notes** are Markdown the user and Claude both write: what the system is, where
@@ -351,11 +353,12 @@ has a **category** and may carry **tags**. A **block** is a planned slot in the 
 - Claude reads the board through whatever connects to it. Settings say where it is, what to
   ask it, and how a card's link is written.
 - Worklog keeps the last read, with its time, and any change to a card seen or made since. So
-  when the board can't be read there's an answer that says how old it is. A new read
+  when the board can't be read there's an answer that says how old each part is. A new read
   replaces the old one: the history is the board's.
 - It's never the word on a card. Before a card is quoted to anyone it's read again on the
   board. That read can be saved for the one card.
-- A status the workflow doesn't have is kept as it is and named.
+- What a board has is kept, not refused: a status the workflow doesn't have is named, and a
+  title is put on one line.
 
 ### Pull requests
 

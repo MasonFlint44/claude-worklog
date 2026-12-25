@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from worklog import board, clock, data, display
-from worklog.arguments import one_line, parse
+from worklog.arguments import parse
 from worklog.board import Board, OnBoard
 from worklog.config import Config
 from worklog.dates import a_date, shown
@@ -39,13 +39,13 @@ def answer(root: Path, config: Config, args: list[str], problems: list[str]) -> 
             board.save(root, rows)
             return [f"Saved {len(rows)} card{'s' * (len(rows) != 1)}.", *unknown(config, rows)]
         case ["card", card_id], options if options:
-            fields = {name: one_line(text) for name, text in options.items()}
+            fields = dict(options)
             if "due" in fields:
-                due = fields["due"]
-                fields["due"] = None if due == "none" else a_date(due).isoformat()
+                day = fields["due"]
+                fields["due"] = None if day == "none" else a_date(day).isoformat()
             board.change(root, card_id, fields)
             found = read(root, problems)
-            card = found.card(card_id) if found else None
+            card = found.card(board.shown(card_id)) if found else None
             return about(config, card) if card else [f"Saved {card_id}."]
     return None
 
@@ -77,7 +77,8 @@ def table(config: Config, found: Board) -> list[str]:
     rows = [["Card", "Title", "Status", "Due", *["Changed"] * bool(changed)]]
     for card in found.cards.values():
         cells = [card.id, card.about.get("title", ""), card.about.get("status", ""), due(card)]
-        rows.append([*cells, *[at(card.time) if card.changed else ""] * bool(changed)])
+        since_then = ", ".join(f"{name} {at(time)}" for name, time in card.changed.items())
+        rows.append([*cells, *[since_then] * bool(changed)])
     lines += display.table(rows)
     return [*lines, *unknown(config, [card.about for card in found.cards.values()]), AGAIN]
 
@@ -87,12 +88,14 @@ def since(count: int) -> str:
 
 
 def about(config: Config, card: OnBoard) -> list[str]:
+    """One card, with when each field was read: one can be much older than the other."""
     title = f": {card.about['title']}" if "title" in card.about else ""
-    lines = [f"{card.id}{title}", f"- Status: {card.about.get('status', 'not read')}"]
-    lines.append(f"- Due: {due(card) or 'not read'}")
+    lines = [f"{card.id}{title}"]
+    for name, value in (("status", card.about.get("status")), ("due", due(card))):
+        known = f"{value}, as of {at(card.times[name])}" if value else "not known"
+        lines.append(f"- {name.capitalize()}: {known}")
     if link := link_to(config, card.id):
         lines.append(f"- {link}")
-    lines.append(f"- As of {at(card.time)}.")
     return [*lines, *unknown(config, [card.about])]
 
 

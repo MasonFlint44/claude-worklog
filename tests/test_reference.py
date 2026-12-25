@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from worklog import cli, clock, config, data, reference_commands
+from worklog import addons, cli, clock, config, data, reference_commands
 
 PEOPLE = """[robin]
 name = "Robin"
@@ -33,6 +33,7 @@ name = "#export-team"
 posts = ["known-issue", "blocked"]
 projects = ["export"]
 """
+NO_HOLIDAYS = "There are no holidays in the calendar, so none were taken into account."
 MEETINGS = """[sync]
 name = "Export weekly  Sync"
 text = "Where it stands."
@@ -190,6 +191,7 @@ def test_notes_that_link_to_nothing_are_not_written_over(root, capsys):
     link.symlink_to(root / "elsewhere.md")
     assert run(capsys, "project", "notes", "export") == [str(link)]
     assert not (root / "elsewhere.md").exists()
+    assert f"- Notes: {link}" in run(capsys, "project", "show", "export")
 
 
 def test_a_project_that_is_not_there(root, empty, capsys):
@@ -262,13 +264,21 @@ def test_what_a_meeting_needs(root, capsys):
         "- With: Robin, Sam",
         "- Project: Export",
         "- Prep, due Fri 2026-03-20: What moved. (10 min)",
+        NO_HOLIDAYS,
     ]
     review = run(capsys, "meetings", "Big review", "--on", "2026-03-24")
-    assert review[1:] == ["- Prep, due Thu 2026-03-19: Slides."]
+    assert review[1:] == ["- Prep, due Thu 2026-03-19: Slides.", NO_HOLIDAYS]
     retro = run(capsys, "meetings", "Retro", "--on", "2026-03-24")
-    assert retro[1:] == ["- Prep, due Tue 2026-03-24: One thing."]
+    assert retro[1:] == ["- Prep, due Tue 2026-03-24: One thing.", NO_HOLIDAYS]
     chat = run(capsys, "meetings", "Team chat", "--on", "2026-03-24")
     assert chat[1:] == ["- It needs no prep."]
+
+
+def test_prep_is_due_before_a_holiday(root, capsys):
+    write(root, calendar='[founders]\nkind = "holiday"\nstart_date = 2026-03-20\n')
+    said = run(capsys, "meetings", "Export weekly Sync", "--on", "2026-03-23")
+    assert said[3].startswith("- Prep, due Thu 2026-03-19:")
+    assert said[4] == "The calendar's last holiday is Fri 2026-03-20; later ones may be missing."
 
 
 def test_a_meeting_that_is_not_there(root, capsys):
@@ -338,12 +348,21 @@ def test_every_command_is_in_the_help():
             },
             "p names a, which is off in the people table",
         ),
+        ({"meetings": '[a]\nname = "A b"\n[c]\nname = "a  B"'}, "c has the same name as a"),
     ],
 )
 def test_mistakes_are_said(empty, tables, problem):
     write(empty, **tables)
     (said,) = config.load().problems
     assert problem in said
+
+
+def test_a_kind_of_post_or_a_project_can_be_turned_off(root, capsys):
+    """Without a warning in every skill, or a change to each row that names it."""
+    write(root, posts="[blocked]\non = false\n", projects=PROJECTS + "on = false\n")
+    assert run(capsys, "channels")[3] == "| #export-team |  | Known issue | Export |"
+    write(root, projects=PROJECTS.replace("[site]", "on = false\n[site]"))
+    assert config.load().problems == []
 
 
 def test_a_row_that_is_off_is_not_checked(empty):
@@ -354,8 +373,11 @@ def test_a_row_that_is_off_is_not_checked(empty):
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
-        ('tell = ["nope"]', "tell names nope, which isn't there in the people table"),
-        ('card_link = "https://example.com"', "card_link needs {card}"),
+        (
+            'tell = ["nope"]',
+            "the `tell` setting (the user) names nope, which isn't there in the people",
+        ),
+        ('card_link = "https://example.com"', "card_link has to be text with {card} in it"),
     ],
 )
 def test_mistakes_in_the_settings(empty, text, problem):
@@ -365,11 +387,66 @@ def test_mistakes_in_the_settings(empty, text, problem):
     assert loaded.settings["card_link"].value == ""
 
 
+def test_a_bad_card_link_leaves_the_one_an_add_on_has(empty, tmp_path):
+    folder = tmp_path / "team" / "worklog"
+    folder.mkdir(parents=True)
+    (folder / "settings.toml").write_text('card_link = "https://example.com/{card}"\n')
+    for mine, kept in (("https://x", "https://example.com/{card}"), ("", "")):
+        (empty / "settings.toml").write_text(f'addons = ["team@tools"]\ncard_link = "{mine}"\n')
+        loaded = config.load({"team@tools": tmp_path / "team"})
+        assert loaded.settings["card_link"].value == kept
+        assert len(loaded.problems) == bool(mine)
+
+
+OFF = "This leaves out anything from add-ons that aren't on here: team@tools."
+
+
+def test_with_an_add_on_off_every_answer_says_what_it_may_lack(root, monkeypatch, capsys):
+    monkeypatch.setattr(addons, "for_session", lambda names: {})
+    (root / "settings.toml").write_text('addons = ["team@tools"]\n')
+    run(capsys, "card", "add", "EX-1", "Button", "--project", "export")
+    for args in (
+        ("project", "list"),
+        ("project", "show", "export"),
+        ("channels",),
+        ("channels", "review"),
+        ("meetings",),
+        ("meetings", "Lunch", "--on", "2026-03-24"),
+        ("meetings", "Retro", "--on", "2026-03-24"),
+    ):
+        assert run(capsys, *args)[-1] == OFF
+    maybe = "- Who hears when a date moves may be set by an add-on that isn't on here."
+    assert run(capsys, "card", "add", "EX-2", "Page")[-1] == maybe
+    write(root, projects="", channels="", meetings="")
+    unknown = "- Who hears when a date moves isn't known: export isn't in the projects table."
+    assert unknown in run(capsys, "card", "show", "EX-1")
+
+
+def test_someone_who_cannot_be_found_is_still_named(root, capsys):
+    """The mistake is said too, but whoever reads only the answer would tell nobody."""
+    write(root, projects='[export]\nname = "Export"\ntell = ["lee", "sam"]\n', channels="")
+    assert cli.main(["card", "add", "EX-1", "Button", "--project", "export"]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines()[3:] == [
+        "- Tell lee when a date moves. They aren't in the people table, or are off: ask the user.",
+        "- Tell Sam when a date moves.",
+    ]
+    assert "names lee, which isn't there" in err
+    cli.main(["project", "list"])
+    assert "| lee, Sam |" in capsys.readouterr().out
+
+
+def test_a_channel_with_an_empty_list_is_for_every_project(root, capsys):
+    write(root, channels='[a]\nname = "#a"\nposts = ["review"]\nprojects = []\n')
+    assert run(capsys, "channels")[2] == "| #a |  | Review request | every one |"
+    assert run(capsys, "channels", "review", "--project", "site")[-1] == "- #a"
+
+
 def test_what_a_missing_add_on_may_have_waits(empty):
     (empty / "settings.toml").write_text('addons = ["team@tools"]\ntell = ["nope"]\n')
     loaded = config.load({})
     assert loaded.problems == []
-    assert any("tell names nope" in line for line in loaded.waiting)
+    assert any("(the user) names nope" in line for line in loaded.waiting)
 
 
 def test_an_add_on_brings_its_channels(empty, tmp_path):

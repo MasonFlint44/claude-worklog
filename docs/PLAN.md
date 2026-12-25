@@ -148,7 +148,9 @@ fixed in a PR of its own before the next one starts.
     and a timing test.
 13. **Action hook.** Commits, PRs opened, marked ready and merged, reviews posted, card
     comments and moves, messages sent, deploys, from a table add-ons extend, covering both
-    connector and plugin tool names, so the board read can show Claude's own card changes.
+    connector and plugin tool names, so the board read can show Claude's own card changes,
+    and keep one made in another session while the board was being read. Before the first
+    read there's nothing to add a change to.
     Fixtures are captured, cleaned hook payloads.
 14. **Notes and cards.** `worklog log`; the card carried from the session's last
     `start`; the card from the branch name and from remembered branches.
